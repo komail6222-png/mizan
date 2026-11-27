@@ -30,10 +30,12 @@ import base64
 import hashlib
 import html
 import json
+import math
 import re
 import shutil
 import sys
 import tempfile
+import tomllib
 
 import numpy as np
 from decimal import Decimal, ROUND_HALF_UP
@@ -360,6 +362,67 @@ def opsd_facts(r):
     }
 
 
+# The real-data charts: (record key, English label, Arabic label), in the order they are drawn.
+VISA_ROWS = [("descriptor", "Shipped descriptor", "الواصف المرفق"),
+             ("dinov2-engine", "DINOv2-small, engine’s greyscale input", "DINOv2-small، دخل المحرّك الرمادي"),
+             ("dinov2-native", "DINOv2-small, native colour input", "DINOv2-small، الدخل الأصلي الملوّن")]
+ERROR_ROWS = [("ridge", "Shipped ridge forecaster", "متنبئ ridge المرفق"),
+              ("seasonal_naive", "Seasonal baseline (last week’s load)", "خط أساسي موسمي (حمل الأسبوع الماضي)"),
+              ("chronos", "Chronos-Bolt-tiny", "Chronos-Bolt-tiny")]
+SHARE_ROWS = [("chronos_risk_neutral", "Chronos, without the risk weight", "Chronos دون وزن المخاطرة"),
+              ("seasonal_naive", "Seasonal baseline", "الخط الأساسي الموسمي"),
+              ("candidate", "Shipped plan (ridge, risk-aware)", "الخطة المرفقة (ridge مع وزن المخاطرة)")]
+
+
+def chart_row(key, en, ar, value, ci=None, shipped=False):
+    return {"key": key, "en": en, "ar": ar, "value": value, "lo": ci[0] if ci else None, "hi": ci[1] if ci else None,
+            "shipped": shipped}
+
+
+def chart_data():
+    """The real-data charts, read from the VisA and OPSD records: each bar's value and 95% interval as fractions, which
+    bar is the shipped component, and the axis, which ends at the first tenth that covers every interval."""
+    visa, opsd = load(VISA), load(OPSD)
+    pooled, sites, share = visa["pooled"], list(opsd["sites"].values()), opsd["pooled"]["share"]
+    alpha = f"{float(Fraction(visa['settings']['alpha']) * 100):g}%"
+    charts = {
+        "visa_detect": ([chart_row(s, en, ar, pooled[s]["full"]["detection"]["rate"], pooled[s]["full"]["detection"]["ci95"],
+                                   s == "descriptor") for s, en, ar in VISA_ROWS],
+                        f"Defective images caught at a {alpha} false-alert target (higher is better)",
+                        f'الصور المعيبة التي اكتُشفت عند هدف إنذارات كاذبة <bdi dir="ltr">{alpha}</bdi> (الأعلى أفضل)'),
+        "opsd_error": ([chart_row(m, en, ar, float(np.mean([s["forecast"][f"{m}_mae_share_of_load"] for s in sites])),
+                                  shipped=m == "ridge") for m, en, ar in ERROR_ROWS],
+                       "Day-ahead load forecast error, as a share of mean load (lower is better)",
+                       "خطأ تنبؤ الحمل لليوم التالي كنسبة من متوسط الحمل (الأقل أفضل)"),
+        "opsd_share": ([chart_row(p, en, ar, share[p]["mean"], share[p]["ci95"], p == "candidate") for p, en, ar in SHARE_ROWS],
+                       "Share of the battery’s achievable value captured (higher is better)",
+                       "حصة القيمة الممكنة للبطارية التي تحققت (الأعلى أفضل)"),
+    }
+    out = {}
+    for name, (rows, en, ar) in charts.items():
+        top = max(r["hi"] if r["hi"] is not None else r["value"] for r in rows)
+        out[name] = {"max": math.ceil(top * 10 - 1e-9) / 10, "rows": rows, "en": en, "ar": ar}
+    return out
+
+
+def chart_html(chart, label_en, label_ar):
+    """One chart as plain HTML: bars sized with logical properties, so the chart mirrors in Arabic; values left to right."""
+    top = chart["max"]
+
+    def share(v):
+        return f"{v / top * 100:.2f}%"
+    rows = []
+    for r in chart["rows"]:
+        ci = "" if r["lo"] is None else \
+            f'<span class="ci" style="inset-inline-start:{share(r["lo"])};inline-size:{share(r["hi"] - r["lo"])}"></span>'
+        rows.append(f'<div class="row{" shipped" if r["shipped"] else ""}"><span class="name"><span data-l="en">{r["en"]}</span>'
+                    f'<span data-l="ar">{r["ar"]}</span></span><span class="track"><span class="bar" style="inline-size:'
+                    f'{share(r["value"])}"></span>{ci}</span><span class="val"><bdi dir="ltr">{percent(r["value"])}</bdi></span></div>')
+    axis = f'<div class="axis" aria-hidden="true"><bdi dir="ltr">0%</bdi><bdi dir="ltr">{round(top * 100)}%</bdi></div>'
+    return (f'<figure class="chart"><figcaption><span data-l="en">{label_en}</span><span data-l="ar">{label_ar}</span>'
+            f'</figcaption><div class="rows">{"".join(rows)}</div>{axis}</figure>')
+
+
 def recorded_tests(text):
     """The test counts the introduction states, from reports/application-tests.txt. It says that the main run passed,
     that every test it skipped is a Hugging Face loader test, that those passed in the optional environment, and that
@@ -403,7 +466,11 @@ def facts(packet):
     if abs(mae_gap["mean_a"] - rasid["ridge_mae_kw"]) > 1e-9 or abs(mae_gap["mean_b"] - rasid["seasonal_naive_mae_kw"]) > 1e-9:
         fail(f"{INTERVALS}: the ridge and seasonal-naive errors are not those of reports/evaluation/rasid.json")
     passed, total = (int(x) for x in safety["rasid_invalid_mutations_rejected"].split("/"))
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    visa_splits = load(VISA)["splits"].values()
     return {
+        "release": ".".join(version.split(".")[:2]),
+        "real_images": group(sum(s["test_normal"] + s["test_anomaly"] for s in visa_splits)),
         "receipts": str(len(packet["run"]["receipts"])),
         "sanad_false": str(sum(s["false_meets"] for s in suites)),
         "sanad_cases": str(sum(s["fixture_rows"] for s in suites)),
@@ -435,11 +502,20 @@ def verification_code():
     return match.group(1)
 
 
-def landing_html(packet, figures):
+def landing_html(packet, figures, charts=None):
     page = LANDING.read_text(encoding="utf-8")
     page = page.replace("%%FONT_WOFF2%%", base64.b64encode(FONT.read_bytes()).decode())
     page = re.sub(r"\{\{(\w+)\}\}", lambda m: html.escape(figures[m.group(1)]), page)
     page = page.replace("/*%%VERIFY%%*/", verification_code())
+    if charts is None and "<!--chart:" in page:
+        charts = chart_data()
+
+    def chart(m):
+        if m.group(1) not in (charts or {}):
+            fail(f"site/landing.html names an unknown chart {m.group(1)!r}")
+        c = charts[m.group(1)]
+        return chart_html(c, c["en"], c["ar"])
+    page = re.sub(r"<!--chart:(\w+)-->", chart, page)
     if "{{" in page or "%%VERIFY%%" in page or "%%FONT" in page:
         fail("site/landing.html has an unfilled placeholder")
     # Same encoding as mizan.demos.exhibit_html, so the embedded packet is identical to the exhibit's.

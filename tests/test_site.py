@@ -446,5 +446,84 @@ class RealLoadFactsTests(unittest.TestCase):
         self.assertIn("OPSD", limits)
 
 
+class ChartFactsTests(unittest.TestCase):
+    """The real-data charts and the proof strip: every bar and whisker is the record's own value."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.packet = strict_load((ROOT / "reports/demo/demo_results.json").read_bytes())
+        cls.figures = build_site.facts(cls.packet)
+        cls.charts = build_site.chart_data()
+
+    def rows(self, name):
+        return {r["key"]: r for r in self.charts[name]["rows"]}
+
+    def test_chart_rows_are_the_records_values(self):
+        visa = self.rows("visa_detect")
+        self.assertEqual(list(visa), ["descriptor", "dinov2-engine", "dinov2-native"])
+        for scorer, row in visa.items():
+            p = VISA["pooled"][scorer]["full"]["detection"]
+            self.assertEqual((row["value"], row["lo"], row["hi"]), (p["rate"], *p["ci95"]))
+        self.assertEqual([k for k, r in visa.items() if r["shipped"]], ["descriptor"])
+        share = self.rows("opsd_share")
+        self.assertEqual(list(share), ["chronos_risk_neutral", "seasonal_naive", "candidate"])
+        for policy, row in share.items():
+            s = OPSD["pooled"]["share"][policy]
+            self.assertEqual((row["value"], row["lo"], row["hi"]), (s["mean"], *s["ci95"]))
+        self.assertEqual([k for k, r in share.items() if r["shipped"]], ["candidate"])
+        error = self.rows("opsd_error")
+        self.assertEqual(list(error), ["ridge", "seasonal_naive", "chronos"])
+        for model, row in error.items():
+            mean = float(np.mean([s["forecast"][f"{model}_mae_share_of_load"] for s in OPSD["sites"].values()]))
+            self.assertEqual((row["value"], row["lo"], row["hi"]), (mean, None, None))
+        self.assertEqual([k for k, r in error.items() if r["shipped"]], ["ridge"])
+        # The bars the text names carry the text's own figures.
+        self.assertEqual(build_site.percent(error["chronos"]["value"]), self.figures["opsd_err_chronos"])
+        self.assertEqual(build_site.percent(error["ridge"]["value"]), self.figures["opsd_err_ridge"])
+        self.assertEqual(build_site.percent(share["candidate"]["value"]), self.figures["opsd_share_cand"])
+        self.assertEqual(build_site.percent(visa["descriptor"]["value"]), self.figures["visa_desc_detect"])
+
+    def test_axis_covers_every_interval(self):
+        for name, chart in self.charts.items():
+            top = max(r["hi"] if r["hi"] is not None else r["value"] for r in chart["rows"])
+            with self.subTest(name):
+                self.assertAlmostEqual(chart["max"] * 10, round(chart["max"] * 10))
+                self.assertGreaterEqual(chart["max"], top)
+                self.assertLess(chart["max"] - 0.1, top)
+
+    def test_chart_html_is_logical_and_bilingual(self):
+        for name, chart in self.charts.items():
+            out = build_site.chart_html(chart, "Caption", "تعليق")
+            with self.subTest(name):
+                self.assertNotRegex(out, r"(?<![-\w])(left|right|width)\s*:")
+                self.assertIn("inline-size:", out)
+                for row in chart["rows"]:
+                    self.assertIn(f'<span data-l="en">{row["en"]}</span>', out)
+                    self.assertIn(f'<span data-l="ar">{row["ar"]}</span>', out)
+                    self.assertIn(f'<bdi dir="ltr">{build_site.percent(row["value"])}</bdi>', out)
+                self.assertEqual(out.count("inset-inline-start:"), sum(r["lo"] is not None for r in chart["rows"]))
+                self.assertIn('<span data-l="ar">تعليق</span>', out)
+
+    def test_markers_are_filled_or_stop_the_build(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / "landing.html"
+            page.write_text("%%DEMO_DATA%%<!--chart:nope-->", encoding="utf-8")
+            with mock.patch.object(build_site, "LANDING", page), self.assertRaisesRegex(SystemExit, "chart"):
+                build_site.landing_html(self.packet, self.figures)
+            page.write_text("%%DEMO_DATA%%<!--chart:visa_detect-->", encoding="utf-8")
+            with mock.patch.object(build_site, "LANDING", page):
+                filled, _ = build_site.landing_html(self.packet, self.figures)
+            self.assertNotIn("<!--chart:", filled)
+            self.assertIn('class="chart"', filled)
+
+    def test_strip_keys(self):
+        import tomllib
+        version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+        self.assertEqual(self.figures["release"], ".".join(version.split(".")[:2]))
+        self.assertEqual(self.figures["real_images"],
+                         build_site.group(sum(s["test_normal"] + s["test_anomaly"] for s in VISA["splits"].values())))
+
+
 if __name__ == "__main__":
     unittest.main()
