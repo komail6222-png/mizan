@@ -290,7 +290,7 @@
     "rtl": true,
     "focus_kept_on_redraw": true,
     "contrast": {
-      "text_elements": 675,
+      "text_elements": 764,
       "failures": 0,
       "disabled_exempt": 0
     }
@@ -312,7 +312,7 @@
     "rtl": true,
     "focus_kept_on_redraw": true,
     "contrast": {
-      "text_elements": 665,
+      "text_elements": 754,
       "failures": 0,
       "disabled_exempt": 0
     }

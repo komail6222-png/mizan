@@ -26,11 +26,11 @@ A trust layer for automated decisions. Every answer is signed, explained only fr
 - **The interactive exhibit** of the three systems.
 - **The evaluation reports.**
 
-Release {{release}} runs two of the systems, unchanged, on real public data. Each protocol was sealed in code before the data was scored, and each run was repeated identically in a second process. The answers are published as they came out, including where the shipped components fall short.
+Release {{real_release}} ran two of the systems, unchanged, on real public data. Each protocol was sealed in code before any VisA test image was scored or any OPSD site day was forecast, and each published run was repeated in full in a second process, with identical results. The answers are published as they came out, including where the shipped components fall short.
 - **BASIRA on real images** (`report/visa/index.html`): {{real_images}} test images of {{visa_classes}} product types from VisA (Zou et al., 2022, CC BY 4.0).
 - **RASID on real load** (`report/opsd/index.html`): {{opsd_days}} days at two business sites from the Open Power System Data household package (CC BY 4.0, primary data from the CoSSMic project). Load is reconstructed as grid import plus solar, and costs are in illustrative tariff units.
 
-Every figure on these pages, and on this card, is read from the project's evidence files. VisA and OPSD are real public data, not MIZAN's own, and no industrial certificate or currency follows from them.
+The result figures on the introduction and on this card are read from the project's evidence files. VisA and OPSD are real public data, not MIZAN's own, and no industrial certificate or currency follows from them.
 
 - Code: https://github.com/komail6222-png/mizan
 - Release notes: https://github.com/komail6222-png/mizan/releases

@@ -263,6 +263,12 @@ class RealImageFactsTests(unittest.TestCase):
             "visa_exch_ar": "ضمن المدى الدقيق الذي يقتضيه وعد المعايرة",
             "visa_auroc_desc": "0.717", "visa_auroc_desc_lo": "0.696", "visa_auroc_desc_hi": "0.736",
             "visa_auroc_native": "0.831", "visa_auroc_native_lo": "0.814", "visa_auroc_native_hi": "0.847",
+            # what MIZAN ships: the descriptor with the shipped bank sizes
+            "visa_shipped_reference": "10", "visa_shipped_calibration": "24",
+            "visa_shipped_detect": "20.7%", "visa_shipped_detect_lo": "18.4%", "visa_shipped_detect_hi": "23.1%",
+            # the exact check on each bank: false alerts, and the counts that read consistent
+            "visa_shipped_fa": "4.3%", "visa_shipped_fa_count": "41", "visa_shipped_fa_min": "17", "visa_shipped_fa_max": "66",
+            "visa_full_fa_count": "54", "visa_full_fa_min": "31", "visa_full_fa_max": "67",
         }
         self.assertEqual({k: v for k, v in self.figures.items() if k.startswith("visa_")}, expected)
         # The same figures, computed here from the record itself.
@@ -284,11 +290,15 @@ class RealImageFactsTests(unittest.TestCase):
         lo, hi = VISA["exchangeability"]["descriptor"]["full"]["pooled"]["range95"]
         for observed, verdict, en in [(hi + 1, "more", "above"), (lo - 1, "fewer", "below"), (lo, "consistent", "within")]:
             with self.subTest(verdict=verdict):
-                f = build_site.visa_facts(visa_changed((path + ["observed"], observed), (path + ["verdict"], verdict)))
+                f = build_site.visa_facts(visa_changed((path + ["observed"], observed), (path + ["verdict"], verdict),
+                                                       (["pooled", "descriptor", "full", "false_alert", "x"], observed)))
                 self.assertTrue(f["visa_exch_en"].startswith(en), f["visa_exch_en"])
                 self.assertNotEqual(f["visa_exch_ar"], "")
         with self.assertRaisesRegex(SystemExit, "verdict"):  # a verdict that disagrees with its own range
             build_site.visa_facts(visa_changed((path + ["observed"], hi + 1)))
+        for bank in ("as_shipped", "full"):  # a checked count that is not the bank's own false-alert count
+            with self.subTest(bank=bank), self.assertRaisesRegex(SystemExit, f"{bank} bank's exchangeability check"):
+                build_site.visa_facts(visa_changed((["pooled", "descriptor", bank, "false_alert", "x"], 40)))
 
     def test_wording_that_no_longer_matches_the_record_stops_the_build(self):
         engine, native = "dinov2-engine - descriptor", "dinov2-native - dinov2-engine"
@@ -378,12 +388,18 @@ class RealLoadFactsTests(unittest.TestCase):
             "opsd_share_cand": build_site.percent(p["share"]["candidate"]["mean"]),
             "opsd_share_naive": build_site.percent(p["share"]["seasonal_naive"]["mean"]),
             "opsd_verified": build_site.group(sum(pl["verified_feasible"] for x in s.values() for pl in x["plans"].values())),
+            "opsd_shipped_verified": build_site.group(sum(x["plans"]["candidate"]["verified_feasible"] for x in s.values())),
+            "opsd_policies": str(len(s["industrial1"]["plans"])),
+            "opsd_dropped": str(sum(len({d["date"] for d in x["counts"]["planning_refused"]}) for x in s.values())),
             "opsd_plans": build_site.group(sum(pl["kept_days"] + pl["rejected"] + pl["no_plan"] for x in s.values() for pl in x["plans"].values())),
         }
         self.assertEqual({k: f[k] for k in computed}, computed)
         gap = next(a for a in p["accuracy"] if (a["a"], a["b"]) == ("chronos_mae", "ridge_mae"))
         self.assertEqual((f["opsd_err_gap"], f["opsd_err_gap_lo"], f["opsd_err_gap_hi"]),
                          tuple(build_site.signed(v * 100, 1) for v in (gap["mean"], *gap["ci95"])))
+        naive = next(a for a in p["accuracy"] if (a["a"], a["b"]) == ("ridge_mae", "naive_mae"))
+        self.assertEqual((f["opsd_naive_gap"], f["opsd_naive_gap_lo"], f["opsd_naive_gap_hi"]),
+                         tuple(build_site.signed(v * 100, 1) for v in (naive["mean"], *naive["ci95"])))
         cand = next(c for c in p["paired"] if (c["a"], c["b"]) == ("candidate", "seasonal_naive"))
         self.assertEqual(f["opsd_cand_naive"], build_site.signed(cand["mean"] * 100, 1) + "%")
         self.assertEqual(set(accuracy), {"ridge_mae", "chronos_mae"})
@@ -419,6 +435,10 @@ class RealLoadFactsTests(unittest.TestCase):
             "a day count that disagrees with the rows": (opsd_changed((["sites", "industrial1", "counts", "target_days"], 1)), "days"),
             "another set of sites": (opsd_changed((["sites"], {"industrial1": OPSD["sites"]["industrial1"]})), "two business sites"),
             "a reading that disagrees with its interval": (opsd_changed((["pooled", "paired", 0, "reading"], "lower")), "reads"),
+            "a dropped day that no refusal explains": (opsd_changed((["sites", "industrial1", "counts", "evaluated_candidates"], 548)), "dropped"),
+            "a day dropped for another reason": (opsd_changed((["sites", "industrial1", "counts", "planning_refused", 0, "policy"], "candidate")), "dropped"),
+            "sites with different policies": (opsd_changed((["sites", "industrial1", "plans"], {
+                k: v for k, v in OPSD["sites"]["industrial1"]["plans"].items() if k != "chronos"})), "policies"),
             "an accuracy reading that disagrees with its interval": (opsd_changed((["pooled", "accuracy", 1, "reading"], "higher")), "reads"),
         }
         for name, (record, message) in cases.items():
@@ -460,11 +480,17 @@ class ChartFactsTests(unittest.TestCase):
 
     def test_chart_rows_are_the_records_values(self):
         visa = self.rows("visa_detect")
-        self.assertEqual(list(visa), ["descriptor", "dinov2-engine", "dinov2-native"])
-        for scorer, row in visa.items():
-            p = VISA["pooled"][scorer]["full"]["detection"]
+        self.assertEqual(list(visa), ["shipped", "descriptor", "dinov2-engine", "dinov2-native"])
+        for key, row in visa.items():
+            scorer, bank = ("descriptor", "as_shipped") if key == "shipped" else (key, "full")
+            p = VISA["pooled"][scorer][bank]["detection"]
             self.assertEqual((row["value"], row["lo"], row["hi"]), (p["rate"], *p["ci95"]))
-        self.assertEqual([k for k, r in visa.items() if r["shipped"]], ["descriptor"])
+        # Gold marks only what ships: the descriptor with the shipped bank sizes, never with the larger bank.
+        self.assertEqual([k for k, r in visa.items() if r["shipped"]], ["shipped"])
+        self.assertEqual(build_site.percent(visa["shipped"]["value"]), self.figures["visa_shipped_detect"])
+        for lang in ("en", "ar"):  # the caption says which bank is which
+            for key in ("visa_shipped_reference", "visa_shipped_calibration", "visa_full_reference", "visa_full_calibration"):
+                self.assertIn(self.figures[key], self.charts["visa_detect"][lang], key)
         share = self.rows("opsd_share")
         self.assertEqual(list(share), ["chronos_risk_neutral", "seasonal_naive", "candidate"])
         for policy, row in share.items():
@@ -501,6 +527,10 @@ class ChartFactsTests(unittest.TestCase):
                     self.assertIn(f'<span data-l="en">{row["en"]}</span>', out)
                     self.assertIn(f'<span data-l="ar">{row["ar"]}</span>', out)
                     self.assertIn(f'<bdi dir="ltr">{build_site.percent(row["value"])}</bdi>', out)
+                    if row["lo"] is not None:  # every whisker also stands as text
+                        lo, hi = build_site.percent(row["lo"]), build_site.percent(row["hi"])
+                        self.assertIn(f"{lo} to {hi}</span>", out)
+                        self.assertIn(f'من <bdi dir="ltr">{lo}</bdi> إلى <bdi dir="ltr">{hi}</bdi></span>', out)
                 self.assertEqual(out.count("inset-inline-start:"), sum(r["lo"] is not None for r in chart["rows"]))
                 self.assertIn('<span data-l="ar">تعليق</span>', out)
 
@@ -508,9 +538,10 @@ class ChartFactsTests(unittest.TestCase):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             page = Path(tmp) / "landing.html"
-            page.write_text("%%DEMO_DATA%%<!--chart:nope-->", encoding="utf-8")
-            with mock.patch.object(build_site, "LANDING", page), self.assertRaisesRegex(SystemExit, "chart"):
-                build_site.landing_html(self.packet, self.figures)
+            for marker in ("<!--chart:nope-->", "<!--chart:visa-detect-->", "<!-- chart:visa_detect -->", "<!--chart:-->"):
+                page.write_text("%%DEMO_DATA%%" + marker, encoding="utf-8")
+                with self.subTest(marker), mock.patch.object(build_site, "LANDING", page), self.assertRaisesRegex(SystemExit, "chart"):
+                    build_site.landing_html(self.packet, self.figures)
             page.write_text("%%DEMO_DATA%%<!--chart:visa_detect-->", encoding="utf-8")
             with mock.patch.object(build_site, "LANDING", page):
                 filled, _ = build_site.landing_html(self.packet, self.figures)
@@ -551,7 +582,7 @@ class LandingLayoutTests(unittest.TestCase):
 
     def test_proof_strip_reads_the_evidence(self):
         block = section(self.page, "proof")
-        for key in ("opsd_days", "opsd_verified", "opsd_plans", "real_images", "visa_classes", "sanad_false", "sanad_cases",
+        for key in ("opsd_days", "opsd_shipped_verified", "real_images", "visa_classes", "sanad_false", "sanad_cases",
                     "sim_steps", "sim_viol", "tests"):
             self.assertIn(self.figures[key], block, key)
         for lang in ("en", "ar"):
@@ -570,25 +601,43 @@ class LandingLayoutTests(unittest.TestCase):
         for lang in ("en", "ar"):
             text = spans(visible, lang)
             with self.subTest(lang=lang):
-                for key in ("visa_desc_fa", "visa_alpha", f"visa_exch_{lang}", "opsd_verified", "opsd_plans", "opsd_err_gap",
-                            "opsd_err_gap_lo", "opsd_err_gap_hi", f"opsd_err_phrase_{lang}", "opsd_share_cand",
+                for key in ("visa_alpha", "visa_desc_detect", "visa_shipped_detect", "visa_shipped_detect_lo", "visa_shipped_detect_hi",
+                            # both banks' false alerts, with the counts that would still read consistent
+                            "visa_shipped_fa", "visa_shipped_fa_count", "visa_shipped_fa_min", "visa_shipped_fa_max",
+                            "visa_desc_fa", "visa_full_fa_count", "visa_full_fa_min", "visa_full_fa_max", "visa_test_normals",
+                            # which plans were verified, and the days that were dropped
+                            "opsd_shipped_verified", "opsd_days", "opsd_verified", "opsd_plans", "opsd_policies", "opsd_dropped",
+                            "opsd_err_gap", "opsd_err_gap_lo", "opsd_err_gap_hi", f"opsd_err_phrase_{lang}",
                             # the shortfall stands next to the baseline it is measured against, with its interval
-                            "opsd_share_naive", f"opsd_cand_naive_{lang}", "opsd_cand_naive", "opsd_cand_naive_lo",
-                            "opsd_cand_naive_hi", f"opsd_ridge_naive_{lang}"):
+                            "opsd_share_cand", "opsd_share_naive", f"opsd_cand_naive_{lang}", "opsd_cand_naive", "opsd_cand_naive_lo",
+                            "opsd_cand_naive_hi", "opsd_naive_gap", "opsd_naive_gap_lo", "opsd_naive_gap_hi", f"opsd_ridge_naive_{lang}",
+                            "copies_wh", "copies_rb"):
                     self.assertIn(self.figures[key], text, key)
-                for phrase in {"en": ("What worked", "What fell short", "most defects pass", "Zou et al., 2022", "CC BY 4.0",
+                for phrase in {"en": ("What worked", "What fell short", "Compared with a pretrained model", "most defects pass",
+                                      "off the engine’s path", "changes no reading", "Zou et al., 2022", "CC BY 4.0",
                                       "grid import plus solar", "illustrative tariff units"),
-                               "ar": ("ما نجح", "ما قصّر", "أغلب العيوب تمرّ", "Zou et al., 2022", "CC BY 4.0",
+                               "ar": ("ما نجح", "ما قصّر", "مقارنةً بنموذج مدرَّب مسبقًا", "أغلب العيوب تمرّ",
+                                      "خارج مسار المحرّك", "لا يغيّر أي قراءة", "Zou et al., 2022", "CC BY 4.0",
                                       "السحب من الشبكة والطاقة الشمسية", "وحدات تعرفة توضيحية")}[lang]:
                     self.assertIn(phrase, text, phrase)
         for word in FORBIDDEN:
             self.assertNotIn(word, block.replace("Europe", ""))
         self.assertNotIn("error against that baseline is", block)  # a difference is resolved or not, never an error
+        self.assertNotIn("Every figure, with its interval", self.page)  # the folded lists do not hold every figure
+        # Pretrained models are not MIZAN's defaults: their gains are neither MIZAN's success nor its shortfall.
+        for item in re.findall(r'<li class="(?:good|bad)">.*?</li>', block, re.S):
+            self.assertNotRegex(item, "DINOv2|Chronos-Bolt")
 
     def test_protocol_card_links_the_run_logs(self):
         card = re.search(r'<div class="protocol">(.*?)</div>', section(self.page, "real"), re.S).group(1)
         steps = re.findall(r"<li>(.*?)</li>", card, re.S)
         self.assertEqual(len(steps), 4)
+        # It speaks of the two published runs: VisA's earlier dry run had no seal and no gate, and is in the log.
+        for lang, said in (("en", ("published run", "dry run", "not the code", "generated data")),
+                           ("ar", ("التشغيلين المنشورين", "تشغيلًا تجريبيًا", "لا الكود", "بيانات مولّدة"))):
+            for phrase in said:
+                self.assertIn(phrase, spans(card, lang), phrase)
+        self.assertNotRegex(card, "Every run|each run|كل تشغيل على")
         for step in steps:
             for lang in ("en", "ar"):
                 self.assertTrue(spans(step, lang).strip(), lang)
@@ -601,6 +650,58 @@ class LandingLayoutTests(unittest.TestCase):
         tile = next(x for x in re.findall(r'<a class="tile".*?</a>', section(self.page, "proof"), re.S) if "sanad.json" in x)
         self.assertIn("generated", spans(tile, "en"))
         self.assertIn("مولّدة", spans(tile, "ar"))
+
+    def test_tiles_claim_no_more_than_the_record(self):
+        tiles = {re.search(r'href="([^"]*)"', x).group(1): x for x in re.findall(r'<a class="tile".*?</a>', section(self.page, "proof"), re.S)}
+        visa, opsd = tiles["report/visa/"], tiles["report/opsd/"]
+        self.assertIn("product types", spans(visa, "en"))
+        self.assertIn("نوعًا من المنتجات", spans(visa, "ar"))
+        self.assertNotRegex(visa, "product lines|خط إنتاج")  # VisA has product types; a "line" is only how the test treats each
+        self.assertIn("shipped plans accepted", spans(opsd, "en"))
+        self.assertIn("خطة مرفقة", spans(opsd, "ar"))
+
+    def test_the_real_data_release_does_not_follow_the_version(self):
+        notes = (ROOT / f"docs/RELEASE_{build_site.REAL_DATA_RELEASE}.md").read_text(encoding="utf-8")
+        self.assertRegex(notes.split("\n", 1)[0], rf"MIZAN {re.escape(build_site.REAL_DATA_RELEASE)} \| Real data")
+        self.assertEqual(self.figures["real_release"], build_site.REAL_DATA_RELEASE)
+        later, _ = build_site.landing_html(self.packet, {**self.figures, "release": "LATER-RELEASE"})
+        self.assertIn("LATER-RELEASE", section(later, "top"))  # the hero names the current release
+        self.assertNotIn("LATER-RELEASE", later.replace(section(later, "top"), ""))
+        self.assertNotIn("LATER-RELEASE", build_hf_space.space_card({**self.figures, "release": "LATER-RELEASE"}))
+
+    def test_model_rows_show_their_caveat_beside_the_figures(self):
+        block = re.search(r'<div class="models" id="models">(.*?)<!-- /models -->', self.page, re.S).group(1)
+        visible = re.sub(r"<details.*?</details>", "", block, flags=re.S)
+        for lang, said in (("en", ("no evidence about DINOv2 itself", "No interval is reported")),
+                           ("ar", ("دليلًا على DINOv2 نفسه", "لا تُذكر فترة ثقة"))):
+            for phrase in (*said, self.figures[f"hf_rasid_mae_gap_phrase_{lang}"], self.figures["hf_rasid_days"], self.figures["hf_basira_m"]):
+                self.assertIn(phrase, spans(visible, lang), phrase)
+
+    def test_approval_and_headline_claims_match_the_code_and_the_evidence(self):
+        idea = section(self.page, "idea")
+        self.assertNotRegex(idea, "Only a person|الإنسان وحده")  # an approval is logged as the local operator's, not a person's
+        self.assertIn("local operator", spans(idea, "en"))
+        self.assertIn("المشغّل المحلي", spans(idea, "ar"))
+        self.assertNotRegex(self.page, "Most automated decisions|معظم القرارات الآلية")  # no evidence counts other systems
+
+    def test_copied_days_are_disclosed_only_while_they_change_no_reading(self):
+        import hashlib
+        copies = json.loads((ROOT / "reports/opsd/copies.json").read_bytes())
+        sha = hashlib.sha256((ROOT / "reports/opsd/rasid.json").read_bytes()).hexdigest()
+        f = build_site.copies_facts(OPSD, copies, sha)
+        self.assertEqual(f, {"copies_wh": "69", "copies_rb": "4", "copies_all": "73"})
+        self.assertEqual({k: self.figures[k] for k in f}, f)
+        changed = copy.deepcopy(copies)
+        changed["pooled"]["paired"][0]["reading"] = "not resolved"
+        for name, args, message in (("a changed reading", (OPSD, changed, sha), "reading"), ("another record", (OPSD, copies, "0" * 64), "another")):
+            with self.subTest(name), self.assertRaisesRegex(SystemExit, message):
+                build_site.copies_facts(*args)
+
+    def test_live_label_is_hidden_until_the_browser_checks(self):
+        self.assertIn('<p class="live" id="live" hidden>', self.page)
+        note = re.search(r"<noscript>(.*?)</noscript>", section(self.page, "top"), re.S).group(1)
+        for lang in ("en", "ar"):
+            self.assertTrue(spans(note, lang).strip(), lang)
 
     def test_only_two_systems_are_said_to_be_tested_on_real_data(self):
         chip = re.search(r'<li class="new">(.*?)</li>', self.page, re.S).group(1)
@@ -628,6 +729,11 @@ class LandingLayoutTests(unittest.TestCase):
                 (["sites", "industrial1", "plans", "candidate", "verified_feasible"],
                  OPSD["sites"]["industrial1"]["plans"]["candidate"]["verified_feasible"] - 1)), "worked"),
             "the shipped plan no longer costs more": (visa, opsd_changed((["pooled", "paired", 0, "reading"], "not resolved")), "fell short"),
+            "ridge clearly better than the baseline": (visa, opsd_changed((["pooled", "accuracy", 0, "reading"], "lower")), "fell short"),
+            "the shipped bank's false alerts depart": (
+                visa_changed((["exchangeability", "descriptor", "as_shipped", "pooled", "verdict"], "more")), opsd, "worked"),
+            "the shipped bank catches most defects": (
+                visa_changed((["pooled", "descriptor", "as_shipped", "detection", "rate"], 0.6)), opsd, "fell short"),
         }
         for name, (v, o, message) in cases.items():
             with self.subTest(name), self.assertRaisesRegex(SystemExit, message):
@@ -643,22 +749,18 @@ class LandingLayoutTests(unittest.TestCase):
                     self.assertTrue(spans(body, lang).strip(), (part, lang))
 
     def test_long_prose_is_folded_not_rewritten(self):
-        import subprocess
-        try:
-            old = subprocess.run(["git", "show", "f60e11a:site/landing.html"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
-        except (OSError, subprocess.CalledProcessError):
-            self.skipTest("git history unavailable")
+        # The 3.2.0 wording is a fixture, because CI's shallow checkout has no history. Change it only with reviewed text.
+        fixture = json.loads((ROOT / "tests/landing_readings_3_2_0.json").read_text(encoding="utf-8"))
         new = (ROOT / "site/landing.html").read_text(encoding="utf-8")
-        for ident in ("models", "visa", "opsd"):
-            pattern = rf'<div class="models" id="{ident}">(.*?)<!-- /{ident} -->'
-            before, after = (re.search(pattern, page, re.S).group(1) for page in (old, new))
-            rows = re.search(r'<ul class="facts">(.*?)</ul>', before, re.S).group(1)
+        for ident, texts in fixture.items():
+            after = re.search(rf'<div class="models" id="{ident}">(.*?)<!-- /{ident} -->', new, re.S).group(1)
             folded = re.findall(r"<details.*?</details>", after, re.S)
+            self.assertGreaterEqual(sum(x["fold"] for x in texts), 4, ident)
             with self.subTest(ident):
-                for text in re.findall(r'<span data-l="(?:en|ar)">.*?</span>', before, re.S):
-                    self.assertIn(text, after)
-                    if text in rows and len(text) > 200:  # the long readings of the figure rows sit behind a disclosure
-                        self.assertTrue(any(text in d for d in folded), text[:60])
+                for x in texts:
+                    self.assertIn(x["text"], after)
+                    if x["fold"]:  # the long readings of the figure rows sit behind a disclosure
+                        self.assertTrue(any(x["text"] in d for d in folded), x["text"][:60])
 
     def test_meta_describes_real_data(self):
         description = re.search(r'<meta name="description" content="([^"]*)"', self.page).group(1)
@@ -689,7 +791,9 @@ class HfSpaceTests(unittest.TestCase):
             self.assertIn(line, front.splitlines())
         # Hugging Face refuses a card whose short description is longer than 60 characters.
         self.assertLessEqual(len(re.search(r"^short_description: (.*)$", front, re.M).group(1)), 60)
-        for key in ("release", "receipts", "visa_classes", "real_images", "opsd_days"):
+        self.assertIn("each published run was repeated", card)
+        self.assertNotIn("Every figure on these pages", card)  # the pages hold typed figures too
+        for key in ("real_release", "receipts", "visa_classes", "real_images", "opsd_days"):
             self.assertIn(figures[key], card, key)
         for phrase in ("Zou et al., 2022", "CC BY 4.0", "grid import plus solar", "illustrative tariff units"):
             self.assertIn(phrase, card)

@@ -1,13 +1,13 @@
 # Application tests after release 3.2.0, with the redesigned introduction — local run (30 November 2026)
 # Python 3.12.16 (uv) · SQLite 3.53.1 · NumPy 2.3.5 · SciPy 1.17.0 · FastAPI 0.141.1 · httpx 0.28.1 · PyMuPDF 1.26.6
 # Ubuntu 26.04.1 LTS under WSL2 (kernel 6.18.58.1) on Windows 11, Intel Core i7-13645HX, x86_64
-# Main environment (.venv, every dependency in requirements.txt, no torch): 308 tests, 304 passed, 4 skipped.
+# Main environment (.venv, every dependency in requirements.txt, no torch): 314 tests, 310 passed, 4 skipped.
 # The 4 skips are the Hugging Face loader tests (tests/test_hf_models.py LoaderTests), which need torch, transformers,
 # chronos-forecasting and MIZAN_HF_MODELS. They were run in the optional .venv-hf (requirements-hf.txt: torch 2.15.0+cpu,
 # transformers 4.57.6, chronos-forecasting 2.3.2, Python 3.12.16) against the verified checkpoints:
 #   MIZAN_HF_MODELS=var/hf .venv-hf/bin/python -m unittest tests.test_hf_models.LoaderTests -v
-# .venv-hf result: Ran 4 tests in 2.433s: OK (test_chronos_quantiles, test_dinov2_grid, test_e5_normalised, test_identity_matches_pin)
-# Python 3.13.18 result (uv, SQLite 3.53.1, the same pins, the same 4 loader tests skipped): Ran 308 tests in 93.958s: OK (skipped=4)
+# .venv-hf result: Ran 4 tests in 2.390s: OK (test_chronos_quantiles, test_dinov2_grid, test_e5_normalised, test_identity_matches_pin)
+# Python 3.13.18 result (uv, SQLite 3.53.1, the same pins, the same 4 loader tests skipped): Ran 314 tests in 94.238s: OK (skipped=4)
 # MCP conformance used the official mcp client 2.3.0.
 # The VisA and OPSD tests (tests/test_visa*.py, tests/test_opsd*.py) use generated stand-ins; no VisA image and no OPSD file is read.
 # Previous records: 3.1.0 (25 November 2026), 172 tests, 168 passed and 4 skipped; 3.0 local verification run (21 November 2026),
@@ -246,10 +246,14 @@ test_wording_that_no_longer_matches_the_evidence_stops_the_build (test_site.Foun
 test_build_copies_the_site_and_every_link_opens (test_site.HfSpaceTests.test_build_copies_the_site_and_every_link_opens) ... ok
 test_card_reads_its_figures_from_the_reports (test_site.HfSpaceTests.test_card_reads_its_figures_from_the_reports) ... ok
 test_folder_links_name_their_index (test_site.HfSpaceTests.test_folder_links_name_their_index) ... ok
+test_approval_and_headline_claims_match_the_code_and_the_evidence (test_site.LandingLayoutTests.test_approval_and_headline_claims_match_the_code_and_the_evidence) ... ok
+test_copied_days_are_disclosed_only_while_they_change_no_reading (test_site.LandingLayoutTests.test_copied_days_are_disclosed_only_while_they_change_no_reading) ... ok
 test_generated_cases_are_never_shown_as_real (test_site.LandingLayoutTests.test_generated_cases_are_never_shown_as_real) ... ok
 test_idea_answers_each_question (test_site.LandingLayoutTests.test_idea_answers_each_question) ... ok
+test_live_label_is_hidden_until_the_browser_checks (test_site.LandingLayoutTests.test_live_label_is_hidden_until_the_browser_checks) ... ok
 test_long_prose_is_folded_not_rewritten (test_site.LandingLayoutTests.test_long_prose_is_folded_not_rewritten) ... ok
 test_meta_describes_real_data (test_site.LandingLayoutTests.test_meta_describes_real_data) ... ok
+test_model_rows_show_their_caveat_beside_the_figures (test_site.LandingLayoutTests.test_model_rows_show_their_caveat_beside_the_figures) ... ok
 test_only_two_systems_are_said_to_be_tested_on_real_data (test_site.LandingLayoutTests.test_only_two_systems_are_said_to_be_tested_on_real_data) ... ok
 test_proof_strip_reads_the_evidence (test_site.LandingLayoutTests.test_proof_strip_reads_the_evidence) ... ok
 test_protocol_card_links_the_run_logs (test_site.LandingLayoutTests.test_protocol_card_links_the_run_logs) ... ok
@@ -257,6 +261,8 @@ test_real_data_band_shows_both_sides (test_site.LandingLayoutTests.test_real_dat
 test_sections_come_in_reading_order (test_site.LandingLayoutTests.test_sections_come_in_reading_order) ... ok
 test_takeaway_labels_stop_the_build_when_the_record_turns (test_site.LandingLayoutTests.test_takeaway_labels_stop_the_build_when_the_record_turns) ... ok
 test_the_opsd_tile_does_not_call_reconstructed_load_measured (test_site.LandingLayoutTests.test_the_opsd_tile_does_not_call_reconstructed_load_measured) ... ok
+test_the_real_data_release_does_not_follow_the_version (test_site.LandingLayoutTests.test_the_real_data_release_does_not_follow_the_version) ... ok
+test_tiles_claim_no_more_than_the_record (test_site.LandingLayoutTests.test_tiles_claim_no_more_than_the_record) ... ok
 test_exchangeability_phrase_follows_the_verdict (test_site.RealImageFactsTests.test_exchangeability_phrase_follows_the_verdict) ... ok
 test_facts_read_the_real_image_evaluation (test_site.RealImageFactsTests.test_facts_read_the_real_image_evaluation) ... ok
 test_landing_shows_the_real_image_block_in_both_languages (test_site.RealImageFactsTests.test_landing_shows_the_real_image_block_in_both_languages) ... ok
@@ -324,6 +330,6 @@ test_rewritten_local_history_is_detected (test_witness.WitnessTests.test_rewritt
 test_witness_refuses_malformed_forked_and_foreign_batches (test_witness.WitnessTests.test_witness_refuses_malformed_forked_and_foreign_batches) ... ok
 
 ----------------------------------------------------------------------
-Ran 308 tests in 101.319s
+Ran 314 tests in 100.512s
 
 OK (skipped=4)

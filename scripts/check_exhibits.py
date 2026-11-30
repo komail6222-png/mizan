@@ -85,10 +85,46 @@ def find_browser(explicit=None):
     raise SystemExit("No Chromium-family browser found; pass --chromium PATH")
 
 
+# Every bar starts at its track's inline start (right in Arabic) and every whisker stays inside its track; the problems.
+BARS = """() => { const rtl = document.documentElement.dir === 'rtl', bad = [];
+ for (const track of document.querySelectorAll('#real .chart .track')) {
+  const t = track.getBoundingClientRect(), b = track.querySelector('.bar').getBoundingClientRect(), ci = track.querySelector('.ci');
+  const start = rtl ? Math.abs(b.right - t.right) : Math.abs(b.left - t.left);
+  if (start > 1 || b.width <= 0 || b.width > t.width + 1) bad.push(['bar', start, b.width, t.width]);
+  if (ci) { const c = ci.getBoundingClientRect(); if (c.width <= 0 || c.left < t.left - 1 || c.right > t.right + 1) bad.push(['whisker', c.left, c.right]); }
+ }
+ return bad; }"""
+# The contrast of the focus ring on a fold control in the dark band with the panel behind it.
+RING = """() => { const el = document.querySelector('#real summary'); el.focus();
+ const rgb = c => c.match(/[0-9.]+/g).slice(0, 3).map(Number), lin = v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; };
+ const lum = c => { const [r, g, b] = rgb(c).map(lin); return .2126 * r + .7152 * g + .0722 * b; };
+ const s = getComputedStyle(el), a = lum(s.outlineColor), b = lum(getComputedStyle(el.closest('.models')).backgroundColor);
+ const out = {visible: el.matches(':focus-visible') && parseFloat(s.outlineWidth) >= 2, ratio: (Math.max(a, b) + .05) / (Math.min(a, b) + .05)};
+ el.blur(); return out; }"""
+
+
+def check_live_label(browser, page_file):
+    """The introduction says that the browser is checking only when it is: not without JavaScript, nor without Ed25519."""
+    context = browser.new_context(java_script_enabled=False)
+    page = context.new_page()
+    page.goto(page_file.as_uri())
+    assert not page.locator("#live").is_visible() and not page.locator("#tamper").is_visible(), "a live claim without JavaScript"
+    assert "JavaScript is off" in page.inner_text("#instrument"), "no note without JavaScript"
+    assert page.locator("#real .chart").count() == 3 and page.locator("#real .chart").first.is_visible(), "charts need JavaScript"
+    context.close()
+    page = browser.new_page()
+    page.add_init_script("Object.defineProperty(crypto, 'subtle', {get: () => undefined})")
+    page.goto(page_file.as_uri() + "?lang=en")
+    page.wait_for_function("document.querySelector('#scale-status').textContent.includes('cannot run Ed25519')", timeout=15000)
+    assert not page.locator("#live").is_visible(), "a live claim in a browser that cannot check"
+    page.close()
+
+
 def check_landing(browser, site, screenshots=None):
     """The bilingual introduction: weighs every receipt in the browser, rejects a tampered copy, restores, switches to RTL Arabic."""
     results = []
     page_file = Path(site).resolve() / "index.html"
+    check_live_label(browser, page_file)
     for width, height in [(1280, 900), (390, 844)]:
         page = browser.new_page(viewport={"width": width, "height": height})
         errors, external = [], []
@@ -101,6 +137,10 @@ def check_landing(browser, site, screenshots=None):
         charts = page.locator("#real .chart")
         assert charts.count() == 3 and all(charts.nth(i).is_visible() for i in range(3)), "a real-data chart is missing"
         assert page.locator("#proof a").count() == 5, "the proof strip needs its five sources"
+        assert page.locator("#live").is_visible(), "the live label is missing while the browser checks"
+        assert not page.evaluate(BARS), ("a bar or whisker is misplaced", page.evaluate(BARS))
+        ring = page.evaluate(RING)
+        assert ring["visible"] and ring["ratio"] >= 3, ("the focus ring in the dark band", ring)
         # Every folded reading is opened, so the contrast and overflow checks below cover it too, in both languages.
         folded = page.evaluate("[...document.querySelectorAll('details')].map(d => d.open = true).length")
         assert folded >= 6, "the folded readings are missing"
@@ -115,6 +155,7 @@ def check_landing(browser, site, screenshots=None):
         page.locator("#lang").click()
         assert page.evaluate("document.documentElement.dir") == "rtl" and "تطابق" in page.inner_text("#scale-status")
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Arabic landing overflows"
+        assert not page.evaluate(BARS), ("a bar or whisker is misplaced in Arabic", page.evaluate(BARS))
         steps = page.locator("#rail button")
         steps.nth(1).click()
         assert steps.nth(1).get_attribute("aria-pressed") == "true"
