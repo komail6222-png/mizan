@@ -362,6 +362,24 @@ def opsd_facts(r):
     }
 
 
+def takeaway_checks(visa, opsd):
+    """The real-data band files one line per system under "What worked" and one under "What fell short"; a record that
+    no longer supports where a line is filed stops the build."""
+    e = visa["exchangeability"]["descriptor"]["full"]["pooled"]
+    if e["verdict"] != "consistent":
+        fail(f"{VISA}: the band files the false-alert rate under what worked; the exchangeability verdict is {e['verdict']!r}")
+    acc = {(c["a"], c["b"]): c for c in opsd["pooled"]["accuracy"]}
+    if acc[("chronos_mae", "ridge_mae")]["reading"] != "lower":
+        fail(f"{OPSD}: the band files Chronos's lower forecast error under what worked; it no longer reads lower")
+    plans = [pl for s in opsd["sites"].values() for pl in s["plans"].values()]
+    if sum(pl["verified_feasible"] for pl in plans) != sum(pl["kept_days"] + pl["rejected"] + pl["no_plan"] for pl in plans):
+        fail(f"{OPSD}: the band files the verified plans under what worked; not every plan was accepted")
+    pair = {(c["a"], c["b"]): c for c in opsd["pooled"]["paired"]}
+    share = opsd["pooled"]["share"]
+    if pair[("candidate", "seasonal_naive")]["reading"] != "higher" or not share["candidate"]["mean"] < share["seasonal_naive"]["mean"]:
+        fail(f"{OPSD}: the band files the shipped plan under what fell short; it no longer costs more than the seasonal-baseline plan")
+
+
 # The real-data charts: (record key, English label, Arabic label), in the order they are drawn.
 VISA_ROWS = [("descriptor", "Shipped descriptor", "الواصف المرفق"),
              ("dinov2-engine", "DINOv2-small, engine’s greyscale input", "DINOv2-small، دخل المحرّك الرمادي"),
@@ -468,6 +486,7 @@ def facts(packet):
     passed, total = (int(x) for x in safety["rasid_invalid_mutations_rejected"].split("/"))
     version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
     visa_splits = load(VISA)["splits"].values()
+    takeaway_checks(load(VISA), load(OPSD))
     return {
         "release": ".".join(version.split(".")[:2]),
         "real_images": group(sum(s["test_normal"] + s["test_anomaly"] for s in visa_splits)),

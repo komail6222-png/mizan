@@ -98,6 +98,12 @@ def check_landing(browser, site, screenshots=None):
         page.wait_for_function("document.querySelector('#instrument').classList.contains('level')", timeout=15000)
         assert "match their signatures" in page.inner_text("#scale-status")
         rows = page.locator("#ledger li.ok").count()
+        charts = page.locator("#real .chart")
+        assert charts.count() == 3 and all(charts.nth(i).is_visible() for i in range(3)), "a real-data chart is missing"
+        assert page.locator("#proof a").count() == 5, "the proof strip needs its five sources"
+        # Every folded reading is opened, so the contrast and overflow checks below cover it too, in both languages.
+        folded = page.evaluate("[...document.querySelectorAll('details')].map(d => d.open = true).length")
+        assert folded >= 6, "the folded readings are missing"
         page.wait_for_timeout(400)  # colour transitions settle before the contrast audit
         audit = contrast(page, f"landing-en {width}")
         page.locator("#tamper").click()

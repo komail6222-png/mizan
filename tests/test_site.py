@@ -525,5 +525,132 @@ class ChartFactsTests(unittest.TestCase):
                          build_site.group(sum(s["test_normal"] + s["test_anomaly"] for s in VISA["splits"].values())))
 
 
+def section(page, ident):
+    return re.search(rf'<section[^>]*\bid="{ident}"[^>]*>(.*?)</section>', page, re.S).group(1)
+
+
+def spans(block, lang):
+    return "".join(re.findall(rf'<span data-l="{lang}">(.*?)</span>', block, re.S))
+
+
+class LandingLayoutTests(unittest.TestCase):
+    """The redesigned introduction: the idea first, the real-data results second, everything else as before."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.packet = strict_load((ROOT / "reports/demo/demo_results.json").read_bytes())
+        cls.figures = build_site.facts(cls.packet)
+        cls.page, _ = build_site.landing_html(cls.packet, cls.figures)
+
+    def test_sections_come_in_reading_order(self):
+        self.assertEqual(re.findall(r'<section[^>]*\bid="(\w+)"', self.page),
+                         ["top", "proof", "idea", "real", "how", "systems", "agents", "evidence", "limits"])
+        nav = re.search(r'<nav aria-label="Sections">(.*?)</nav>', self.page, re.S).group(1)
+        for target in ("#idea", "#real", "#how", "#evidence"):
+            self.assertIn(f'href="{target}"', nav)
+
+    def test_proof_strip_reads_the_evidence(self):
+        block = section(self.page, "proof")
+        for key in ("opsd_days", "opsd_verified", "opsd_plans", "real_images", "visa_classes", "sanad_false", "sanad_cases",
+                    "sim_steps", "sim_viol", "tests"):
+            self.assertIn(self.figures[key], block, key)
+        for lang in ("en", "ar"):
+            self.assertGreater(len(spans(block, lang)), 100, lang)
+        for href in ('href="report/opsd/"', 'href="report/visa/"', "reports/evaluation/sanad.json",
+                     "reports/safety/safety.json", "reports/application-tests.txt"):
+            self.assertIn(href, block)
+
+    def test_real_data_band_shows_both_sides(self):
+        block = section(self.page, "real")
+        self.assertEqual(block.count('<figure class="chart">'), 3)
+        visible = re.sub(r"<details.*?</details>", "", block, flags=re.S)
+        for ident in ("visa", "opsd"):  # each block's full list of figures is folded, not dropped
+            panel = re.search(rf'<div class="models" id="{ident}">(.*?)<!-- /{ident} -->', block, re.S).group(1)
+            self.assertRegex(panel, r'<details class="full">\s*<summary>.*?<ul class="facts">', ident)
+        for lang in ("en", "ar"):
+            text = spans(visible, lang)
+            with self.subTest(lang=lang):
+                for key in ("visa_desc_fa", "visa_alpha", f"visa_exch_{lang}", "opsd_verified", "opsd_plans", "opsd_err_gap",
+                            "opsd_err_gap_lo", "opsd_err_gap_hi", f"opsd_err_phrase_{lang}", "opsd_share_cand",
+                            # the shortfall stands next to the baseline it is measured against, with its interval
+                            "opsd_share_naive", f"opsd_cand_naive_{lang}", "opsd_cand_naive", "opsd_cand_naive_lo",
+                            "opsd_cand_naive_hi", f"opsd_ridge_naive_{lang}"):
+                    self.assertIn(self.figures[key], text, key)
+                for phrase in {"en": ("What worked", "What fell short", "most defects pass", "Zou et al., 2022", "CC BY 4.0",
+                                      "grid import plus solar", "illustrative tariff units"),
+                               "ar": ("ما نجح", "ما قصّر", "أغلب العيوب تمرّ", "Zou et al., 2022", "CC BY 4.0",
+                                      "السحب من الشبكة والطاقة الشمسية", "وحدات تعرفة توضيحية")}[lang]:
+                    self.assertIn(phrase, text, phrase)
+        for word in FORBIDDEN:
+            self.assertNotIn(word, block.replace("Europe", ""))
+        self.assertNotIn("error against that baseline is", block)  # a difference is resolved or not, never an error
+
+    def test_protocol_card_links_the_run_logs(self):
+        card = re.search(r'<div class="protocol">(.*?)</div>', section(self.page, "real"), re.S).group(1)
+        steps = re.findall(r"<li>(.*?)</li>", card, re.S)
+        self.assertEqual(len(steps), 4)
+        for step in steps:
+            for lang in ("en", "ar"):
+                self.assertTrue(spans(step, lang).strip(), lang)
+        for log in ("reports/visa/runs.json", "reports/opsd/runs.json"):
+            self.assertIn(log, card)
+            self.assertTrue(json.loads((ROOT / log).read_text(encoding="utf-8")), log)
+
+    def test_generated_cases_are_never_shown_as_real(self):
+        # The tender cases stand next to real-data figures, so their tile says that they are generated.
+        tile = next(x for x in re.findall(r'<a class="tile".*?</a>', section(self.page, "proof"), re.S) if "sanad.json" in x)
+        self.assertIn("generated", spans(tile, "en"))
+        self.assertIn("مولّدة", spans(tile, "ar"))
+
+    def test_takeaway_labels_stop_the_build_when_the_record_turns(self):
+        visa, opsd = VISA, OPSD
+        build_site.takeaway_checks(visa, opsd)
+        cases = {
+            "false alerts above the promised range": (
+                visa_changed((["exchangeability", "descriptor", "full", "pooled", "verdict"], "more")), opsd, "worked"),
+            "Chronos no longer lower": (visa, opsd_changed((["pooled", "accuracy", 1, "reading"], "not resolved")), "worked"),
+            "a plan the verifier did not accept": (visa, opsd_changed(
+                (["sites", "industrial1", "plans", "candidate", "verified_feasible"],
+                 OPSD["sites"]["industrial1"]["plans"]["candidate"]["verified_feasible"] - 1)), "worked"),
+            "the shipped plan no longer costs more": (visa, opsd_changed((["pooled", "paired", 0, "reading"], "not resolved")), "fell short"),
+        }
+        for name, (v, o, message) in cases.items():
+            with self.subTest(name), self.assertRaisesRegex(SystemExit, message):
+                build_site.takeaway_checks(v, o)
+
+    def test_idea_answers_each_question(self):
+        items = re.findall(r'<li class="qa">(.*?)</li>', section(self.page, "idea"), re.S)
+        self.assertEqual(len(items), 3)
+        for item in items:
+            for part in ("q", "a"):
+                body = re.search(rf'<(\w+) class="{part}">(.*?)</\1>', item, re.S).group(2)
+                for lang in ("en", "ar"):
+                    self.assertTrue(spans(body, lang).strip(), (part, lang))
+
+    def test_long_prose_is_folded_not_rewritten(self):
+        import subprocess
+        try:
+            old = subprocess.run(["git", "show", "f60e11a:site/landing.html"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+        except (OSError, subprocess.CalledProcessError):
+            self.skipTest("git history unavailable")
+        new = (ROOT / "site/landing.html").read_text(encoding="utf-8")
+        for ident in ("models", "visa", "opsd"):
+            pattern = rf'<div class="models" id="{ident}">(.*?)<!-- /{ident} -->'
+            before, after = (re.search(pattern, page, re.S).group(1) for page in (old, new))
+            rows = re.search(r'<ul class="facts">(.*?)</ul>', before, re.S).group(1)
+            folded = re.findall(r"<details.*?</details>", after, re.S)
+            with self.subTest(ident):
+                for text in re.findall(r'<span data-l="(?:en|ar)">.*?</span>', before, re.S):
+                    self.assertIn(text, after)
+                    if text in rows and len(text) > 200:  # the long readings of the figure rows sit behind a disclosure
+                        self.assertTrue(any(text in d for d in folded), text[:60])
+
+    def test_meta_describes_real_data(self):
+        description = re.search(r'<meta name="description" content="([^"]*)"', self.page).group(1)
+        for word in ("VisA", "OPSD"):
+            self.assertIn(word, description)
+        self.assertNotIn("generated data.", description)
+
+
 if __name__ == "__main__":
     unittest.main()
