@@ -9,7 +9,7 @@ from unittest import mock
 import numpy as np
 
 from mizan.core.contract import strict_load
-from scripts import build_site
+from scripts import build_hf_space, build_site
 
 ROOT = Path(__file__).resolve().parents[1]
 HF = {k: json.loads((ROOT / f"reports/hf/{k}.json").read_bytes()) for k in ("basira", "rasid", "sanad")}
@@ -650,6 +650,62 @@ class LandingLayoutTests(unittest.TestCase):
         for word in ("VisA", "OPSD"):
             self.assertIn(word, description)
         self.assertNotIn("generated data.", description)
+
+
+
+class HfSpaceTests(unittest.TestCase):
+    """The Hugging Face Space: the site's own files, with links that static hosting can open and a card read from reports/."""
+
+    def test_folder_links_name_their_index(self):
+        for href, expected in {
+            "report/visa/": "report/visa/index.html", "exhibit/?product=SANAD": "exhibit/index.html?product=SANAD",
+            "report/#top": "report/index.html#top", "../": "../index.html",
+        }.items():
+            self.assertEqual(build_hf_space.explicit_index(f'<a class="x" href="{href}">'), f'<a class="x" href="{expected}">')
+        for href in ("https://github.com/x/", "http://x/", "//x/y/", "mailto:a@b/", "data:image/svg+xml,x/", "#idea", "/",
+                     "report/models.html", "../index.html", "report/models.html?from=report/"):
+            self.assertEqual(build_hf_space.explicit_index(f'<a href="{href}">'), f'<a href="{href}">')
+
+    def test_card_reads_its_figures_from_the_reports(self):
+        figures = build_site.facts(strict_load((ROOT / "reports/demo/demo_results.json").read_bytes()))
+        card = build_hf_space.space_card(figures)
+        front = re.match(r"---\n(.*?)\n---\n", card, re.S).group(1)
+        for line in ("sdk: static", "app_file: index.html", "license: apache-2.0"):
+            self.assertIn(line, front.splitlines())
+        # Hugging Face refuses a card whose short description is longer than 60 characters.
+        self.assertLessEqual(len(re.search(r"^short_description: (.*)$", front, re.M).group(1)), 60)
+        for key in ("release", "receipts", "visa_classes", "real_images", "opsd_days"):
+            self.assertIn(figures[key], card, key)
+        for phrase in ("Zou et al., 2022", "CC BY 4.0", "grid import plus solar", "illustrative tariff units"):
+            self.assertIn(phrase, card)
+        self.assertNotIn("{{", card)
+        for word in FORBIDDEN:
+            self.assertNotIn(word, card)
+        # No figure is typed by hand: the template's own digits are versions, licences, years and links.
+        template = (ROOT / "site/hf-space.md").read_text(encoding="utf-8")
+        loose = re.sub(r"https?://\S+|\{\{\w+\}\}|apache-2\.0|Apache-2\.0|CC BY 4\.0|License 1\.1|et al\., 2022", "", template)
+        self.assertEqual(re.findall(r"\d+", loose), [])
+
+    def test_build_copies_the_site_and_every_link_opens(self):
+        import contextlib
+        import io
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            out = Path(tmp) / "space"
+            build_hf_space.build(out)
+            self.assertFalse((out / ".nojekyll").exists())
+            self.assertTrue((out / "README.md").read_text(encoding="utf-8").startswith("---\n"))
+            for target, source in build_site.COPIED.items():  # the signed pages and the reports, byte for byte
+                self.assertEqual((out / target).read_bytes(), (ROOT / source).read_bytes(), target)
+            checked = 0
+            for page in out.rglob("*.html"):
+                for href in re.findall(r'<a\b[^>]*?\bhref="([^"]*)"', page.read_text(encoding="utf-8")):
+                    if re.match(r"[a-z][a-z0-9+.-]*:|//|#|/", href, re.I) or "'" in href or "+" in href:
+                        continue
+                    target = page.parent / re.split(r"[?#]", href)[0]
+                    self.assertTrue(target.is_file(), f"{page.relative_to(out)} links to {href}")
+                    checked += 1
+            self.assertGreaterEqual(checked, 10)
 
 
 if __name__ == "__main__":
