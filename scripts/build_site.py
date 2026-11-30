@@ -30,10 +30,12 @@ import base64
 import hashlib
 import html
 import json
+import math
 import re
 import shutil
 import sys
 import tempfile
+import tomllib
 
 import numpy as np
 from decimal import Decimal, ROUND_HALF_UP
@@ -50,6 +52,9 @@ from mizan.visa import SEALED_DIGEST  # noqa: E402
 from build_spaces import SPACES, build as build_spaces  # noqa: E402
 
 PINNED_KEY = "9a627609771982875b75b6b28ff59091f40c5a116df11c1fffb94f37a51df436"
+# The release whose real-data runs the introduction and the Space card report (docs/RELEASE_3.2.md), whatever the
+# current version is: a later version did not run them.
+REAL_DATA_RELEASE = "3.2"
 PACKET = ROOT / "reports/demo/demo_results.json"
 TEMPLATE = ROOT / "mizan/web/template.html"
 FONT = ROOT / "mizan/web/fonts/ReadexPro-subset.woff2"
@@ -270,7 +275,18 @@ def visa_facts(r):
     lo, hi = e["range95"]
     if e["verdict"] not in VISA_EXCH or e["verdict"] != ("more" if e["observed"] > hi else "fewer" if e["observed"] < lo else "consistent"):
         fail(f"{VISA}: the exchangeability verdict {e['verdict']!r} disagrees with its range {lo} to {hi}")
-    bank = r["settings"]["configurations"]["full"]
+    for name in ("as_shipped", "full"):
+        c = r["exchangeability"]["descriptor"][name]["pooled"]
+        lo, hi = c["range95"]
+        if c["n"] != normals or c["observed"] != r["pooled"]["descriptor"][name]["false_alert"]["x"] or \
+                c["verdict"] != ("more" if c["observed"] > hi else "fewer" if c["observed"] < lo else "consistent"):
+            fail(f"{VISA}: the {name} bank's exchangeability check disagrees with its counts or its range {lo} to {hi}")
+    bank, shipped_bank = (r["settings"]["configurations"][name] for name in ("full", "as_shipped"))
+    shipped = r["pooled"]["descriptor"]["as_shipped"]
+
+    def count(prefix, name):
+        c = r["exchangeability"]["descriptor"][name]["pooled"]
+        return {prefix + "_fa_count": group(c["observed"]), prefix + "_fa_min": group(c["range95"][0]), prefix + "_fa_max": group(c["range95"][1])}
 
     def rate(prefix, p):
         return {prefix: percent(p["rate"]), prefix + "_lo": percent(p["ci95"][0]), prefix + "_hi": percent(p["ci95"][1])}
@@ -287,6 +303,12 @@ def visa_facts(r):
         **rate("visa_desc_detect", full["descriptor"]["detection"]),
         **rate("visa_desc_fa", full["descriptor"]["false_alert"]),
         **rate("visa_native_detect", full["dinov2-native"]["detection"]),
+        "visa_shipped_reference": str(shipped_bank["reference"]),
+        "visa_shipped_calibration": str(shipped_bank["calibration"]),
+        **rate("visa_shipped_detect", shipped["detection"]),
+        "visa_shipped_fa": percent(shipped["false_alert"]["rate"]),
+        **count("visa_shipped", "as_shipped"),
+        **count("visa_full", "full"),
         "visa_exch_en": VISA_EXCH[e["verdict"]][0],
         "visa_exch_ar": VISA_EXCH[e["verdict"]][1],
         **auroc("visa_auroc_desc", r["auroc"]["descriptor"]),
@@ -320,6 +342,16 @@ def opsd_facts(r):
     for site, s in sites.items():
         if s["counts"]["target_days"] != len(s["rows"]) or sum(s["run_lengths"]) != len(s["rows"]):
             fail(f"{OPSD}: {site}'s planned days disagree with its rows")
+    if len({frozenset(s["plans"]) for s in sites.values()}) != 1:
+        fail(f"{OPSD}: the two sites were not planned with the same policies")
+    dropped = 0
+    for site, s in sites.items():
+        refused, counts = s["counts"]["planning_refused"], s["counts"]
+        days = {d["date"] for d in refused}
+        if any(d["cause"] != "INPUT_RANGE" or not d["policy"].startswith("chronos") for d in refused) or \
+                counts["evaluated_candidates"] - sum(counts["ridge_refused"].values()) - len(days) != counts["target_days"]:
+            fail(f"{OPSD}: the block counts the days dropped because a Chronos input was refused; {site}'s counts disagree")
+        dropped += len(days)
     for c in pooled["paired"] + pooled["accuracy"] + [p for s in sites.values() for p in s["paired"] + s["accuracy"]]:
         lo, hi = c["ci95"]
         if c["reading"] != ("higher" if lo > 0 else "lower" if hi < 0 else "not resolved"):
@@ -355,9 +387,128 @@ def opsd_facts(r):
         **interval("opsd_cand_naive", cand, lambda v: points(v) + "%"),
         "opsd_cand_naive_en": OPSD_COMPARE[cand["reading"]][0],
         "opsd_cand_naive_ar": OPSD_COMPARE[cand["reading"]][1],
+        **interval("opsd_naive_gap", naive_gap, points),
+        "opsd_policies": str(len(sites["industrial1"]["plans"])),
+        "opsd_shipped_verified": group(sum(s["plans"]["candidate"]["verified_feasible"] for s in sites.values())),
+        "opsd_dropped": str(dropped),
         "opsd_verified": group(sum(pl["verified_feasible"] for pl in plans)),
         "opsd_plans": group(sum(pl["kept_days"] + pl["rejected"] + pl["no_plan"] for pl in plans)),
     }
+
+
+COPIES = "reports/opsd/copies.json"
+
+
+def copies_facts(record, copies, record_sha):
+    """The planned days that repeat an earlier week, from the separate check (scripts/opsd_copy_check.py). The block says
+    that no reading changes without them; if one does, or the check was made on another record, the build stops."""
+    from build_opsd_report import copies_summary
+    if copies["identity"]["record_sha256"] != record_sha:
+        fail(f"{COPIES} was computed from another {OPSD}; run python scripts/opsd_copy_check.py")
+    summary = copies_summary(record, copies)
+    if not summary["same_readings"]:
+        fail(f"{COPIES}: the block says that no reading changes without the copied days")
+    days = summary["target_days"]
+    return {"copies_wh": group(days["industrial1"]), "copies_rb": group(days["industrial3"]), "copies_all": group(sum(days.values()))}
+
+
+def takeaway_checks(visa, opsd):
+    """The real-data band files one finding per system under "What worked" and one under "What fell short" (a pretrained
+    model is neither: MIZAN does not ship it). A record that no longer supports where one is filed stops the build."""
+    for bank in ("as_shipped", "full"):
+        verdict = visa["exchangeability"]["descriptor"][bank]["pooled"]["verdict"]
+        if verdict != "consistent":
+            fail(f"{VISA}: the band files the false-alert check under what worked; with the {bank} bank it reads {verdict!r}")
+        if not visa["pooled"]["descriptor"][bank]["detection"]["rate"] < 0.5:
+            fail(f"{VISA}: the band files detection under what fell short (most defects pass); not with the {bank} bank")
+    acc = {(c["a"], c["b"]): c for c in opsd["pooled"]["accuracy"]}
+    if acc[("chronos_mae", "ridge_mae")]["reading"] != "lower":
+        fail(f"{OPSD}: a slide that worked from this band says Chronos's forecast error is lower; it no longer reads lower")
+    if acc[("ridge_mae", "naive_mae")]["reading"] == "lower":
+        fail(f"{OPSD}: the band files the ridge forecaster's error under what fell short; it is now lower than the baseline's")
+    if any(s["plans"]["candidate"]["verified_feasible"] != s["counts"]["target_days"] for s in opsd["sites"].values()):
+        fail(f"{OPSD}: the band files the shipped plans under what worked; the verifier did not accept one for every day")
+    plans = [pl for s in opsd["sites"].values() for pl in s["plans"].values()]
+    if sum(pl["verified_feasible"] for pl in plans) != sum(pl["kept_days"] + pl["rejected"] + pl["no_plan"] for pl in plans):
+        fail(f"{OPSD}: the band files the verified plans under what worked; not every plan was accepted")
+    pair = {(c["a"], c["b"]): c for c in opsd["pooled"]["paired"]}
+    share = opsd["pooled"]["share"]
+    if pair[("candidate", "seasonal_naive")]["reading"] != "higher" or not share["candidate"]["mean"] < share["seasonal_naive"]["mean"]:
+        fail(f"{OPSD}: the band files the shipped plan under what fell short; it no longer costs more than the seasonal-baseline plan")
+
+
+# The real-data charts: (record keys, English label, Arabic label), in the order they are drawn. VisA's first bar is
+# what MIZAN ships, the descriptor with the shipped bank sizes; the other bars use the evaluation's full bank.
+VISA_ROWS = [("shipped", "descriptor", "as_shipped", "Shipped descriptor, shipped bank", "الواصف المرفق بمجموعته المرفقة"),
+             ("descriptor", "descriptor", "full", "Same descriptor, full bank", "الواصف نفسه بالمجموعة الكاملة"),
+             ("dinov2-engine", "dinov2-engine", "full", "DINOv2-small, engine’s greyscale input", "DINOv2-small، دخل المحرّك الرمادي"),
+             ("dinov2-native", "dinov2-native", "full", "DINOv2-small, native colour input (off the engine’s path)",
+              "DINOv2-small، الدخل الأصلي الملوّن (خارج مسار المحرّك)")]
+ERROR_ROWS = [("ridge", "Shipped ridge forecaster", "متنبئ ridge المرفق"),
+              ("seasonal_naive", "Seasonal baseline (last week’s load)", "خط أساسي موسمي (حمل الأسبوع الماضي)"),
+              ("chronos", "Chronos-Bolt-tiny", "Chronos-Bolt-tiny")]
+SHARE_ROWS = [("chronos_risk_neutral", "Chronos, without the risk weight", "Chronos دون وزن المخاطرة"),
+              ("seasonal_naive", "Seasonal baseline", "الخط الأساسي الموسمي"),
+              ("candidate", "Shipped plan (ridge, risk-aware)", "الخطة المرفقة (ridge مع وزن المخاطرة)")]
+
+
+def chart_row(key, en, ar, value, ci=None, shipped=False):
+    return {"key": key, "en": en, "ar": ar, "value": value, "lo": ci[0] if ci else None, "hi": ci[1] if ci else None,
+            "shipped": shipped}
+
+
+def chart_data():
+    """The real-data charts, read from the VisA and OPSD records: each bar's value and 95% interval as fractions, which
+    bar is the shipped component, and the axis, which ends at the first tenth that covers every interval."""
+    visa, opsd = load(VISA), load(OPSD)
+    pooled, sites, share = visa["pooled"], list(opsd["sites"].values()), opsd["pooled"]["share"]
+    alpha = f"{float(Fraction(visa['settings']['alpha']) * 100):g}%"
+    small, large = (visa["settings"]["configurations"][name] for name in ("as_shipped", "full"))
+    charts = {
+        "visa_detect": ([chart_row(key, en, ar, pooled[s][bank]["detection"]["rate"], pooled[s][bank]["detection"]["ci95"],
+                                   key == "shipped") for key, s, bank, en, ar in VISA_ROWS],
+                        f"Defective images caught at a {alpha} false-alert target (higher is better). Shipped bank: "
+                        f"{small['reference']} reference and {small['calibration']} calibration parts per product type. "
+                        f"Full bank, in the other bars: {large['reference']} and {large['calibration']}.",
+                        f'الصور المعيبة التي اكتُشفت عند هدف إنذارات كاذبة <bdi dir="ltr">{alpha}</bdi> (الأعلى أفضل). المجموعة المرفقة: '
+                        f"{small['reference']} قطع مرجعية و{small['calibration']} قطعة معايرة لكل نوع من المنتجات. "
+                        f"والمجموعة الكاملة، في الأعمدة الأخرى: {large['reference']} و{large['calibration']}."),
+        "opsd_error": ([chart_row(m, en, ar, float(np.mean([s["forecast"][f"{m}_mae_share_of_load"] for s in sites])),
+                                  shipped=m == "ridge") for m, en, ar in ERROR_ROWS],
+                       "Day-ahead load forecast error, as a share of mean load (lower is better)",
+                       "خطأ تنبؤ الحمل لليوم التالي كنسبة من متوسط الحمل (الأقل أفضل)"),
+        "opsd_share": ([chart_row(p, en, ar, share[p]["mean"], share[p]["ci95"], p == "candidate") for p, en, ar in SHARE_ROWS],
+                       "Share of the battery’s achievable value captured (higher is better)",
+                       "حصة القيمة الممكنة للبطارية التي تحققت (الأعلى أفضل)"),
+    }
+    out = {}
+    for name, (rows, en, ar) in charts.items():
+        top = max(r["hi"] if r["hi"] is not None else r["value"] for r in rows)
+        out[name] = {"max": math.ceil(top * 10 - 1e-9) / 10, "rows": rows, "en": en, "ar": ar}
+    return out
+
+
+def chart_html(chart, label_en, label_ar):
+    """One chart as plain HTML: bars sized with logical properties, so the chart mirrors in Arabic; values left to right,
+    and each interval as text as well as a whisker."""
+    top = chart["max"]
+
+    def share(v):
+        return f"{v / top * 100:.2f}%"
+    rows = []
+    for r in chart["rows"]:
+        ci = interval = ""
+        if r["lo"] is not None:
+            lo, hi = percent(r["lo"]), percent(r["hi"])
+            ci = f'<span class="ci" style="inset-inline-start:{share(r["lo"])};inline-size:{share(r["hi"] - r["lo"])}"></span>'
+            interval = (f'<small><span data-l="en"><i class="sr">95% interval </i>{lo} to {hi}</span><span data-l="ar"><i class="sr">'
+                        f'فترة ثقة <bdi dir="ltr">95%</bdi> </i>من <bdi dir="ltr">{lo}</bdi> إلى <bdi dir="ltr">{hi}</bdi></span></small>')
+        rows.append(f'<div class="row{" shipped" if r["shipped"] else ""}"><span class="name"><span data-l="en">{r["en"]}</span>'
+                    f'<span data-l="ar">{r["ar"]}</span></span><span class="track"><span class="bar" style="inline-size:'
+                    f'{share(r["value"])}"></span>{ci}</span><span class="val"><bdi dir="ltr">{percent(r["value"])}</bdi>{interval}</span></div>')
+    axis = f'<div class="axis" aria-hidden="true"><bdi dir="ltr">0%</bdi><bdi dir="ltr">{round(top * 100)}%</bdi></div>'
+    return (f'<figure class="chart"><figcaption><span data-l="en">{label_en}</span><span data-l="ar">{label_ar}</span>'
+            f'</figcaption><div class="rows">{"".join(rows)}</div>{axis}</figure>')
 
 
 def recorded_tests(text):
@@ -403,7 +554,14 @@ def facts(packet):
     if abs(mae_gap["mean_a"] - rasid["ridge_mae_kw"]) > 1e-9 or abs(mae_gap["mean_b"] - rasid["seasonal_naive_mae_kw"]) > 1e-9:
         fail(f"{INTERVALS}: the ridge and seasonal-naive errors are not those of reports/evaluation/rasid.json")
     passed, total = (int(x) for x in safety["rasid_invalid_mutations_rejected"].split("/"))
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    visa_splits = load(VISA)["splits"].values()
+    takeaway_checks(load(VISA), load(OPSD))
     return {
+        "release": ".".join(version.split(".")[:2]),
+        "real_release": REAL_DATA_RELEASE,
+        **copies_facts(load(OPSD), load(COPIES), hashlib.sha256((ROOT / OPSD).read_bytes()).hexdigest()),
+        "real_images": group(sum(s["test_normal"] + s["test_anomaly"] for s in visa_splits)),
         "receipts": str(len(packet["run"]["receipts"])),
         "sanad_false": str(sum(s["false_meets"] for s in suites)),
         "sanad_cases": str(sum(s["fixture_rows"] for s in suites)),
@@ -435,11 +593,22 @@ def verification_code():
     return match.group(1)
 
 
-def landing_html(packet, figures):
+def landing_html(packet, figures, charts=None):
     page = LANDING.read_text(encoding="utf-8")
     page = page.replace("%%FONT_WOFF2%%", base64.b64encode(FONT.read_bytes()).decode())
     page = re.sub(r"\{\{(\w+)\}\}", lambda m: html.escape(figures[m.group(1)]), page)
     page = page.replace("/*%%VERIFY%%*/", verification_code())
+    if charts is None and "<!--chart:" in page:
+        charts = chart_data()
+
+    def chart(m):
+        if m.group(1) not in (charts or {}):
+            fail(f"site/landing.html names an unknown chart {m.group(1)!r}")
+        c = charts[m.group(1)]
+        return chart_html(c, c["en"], c["ar"])
+    page = re.sub(r"<!--chart:(\w+)-->", chart, page)
+    if re.search(r"<!--\s*chart", page):
+        fail("site/landing.html has a chart marker that was not filled")
     if "{{" in page or "%%VERIFY%%" in page or "%%FONT" in page:
         fail("site/landing.html has an unfilled placeholder")
     # Same encoding as mizan.demos.exhibit_html, so the embedded packet is identical to the exhibit's.

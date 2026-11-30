@@ -1,0 +1,248 @@
+{
+ "models": [
+  {
+   "text": "<span data-l=\"en\">Foundation models, measured honestly</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"ar\">نماذج تأسيسية، قيست بأمانة</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"en\">Three pinned Hugging Face models, each used as published, without fine-tuning, in place of one component and scored against it on the same generated test data. A result was kept only after the new evaluation harness had reproduced the current component’s published results for BASIRA and RASID, and for SANAD, which has no published retrieval figures, its own results in a second run. The engines in use are unchanged: the models supply rankings, features or forecasts, never verdicts.</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"ar\">ثلاثة نماذج من Hugging Face بإصدارات مثبّتة، وُضع كلٌّ منها كما نُشر، دون ضبط دقيق، مكان مكوّن واحد، وقيس مقارنةً به على بيانات الاختبار المولّدة نفسها. ولم تُحتسب أي نتيجة إلا بعد أن أعاد إطار التقييم الجديد إنتاج النتائج المنشورة للمكوّن الحالي في بصيرة وراصد، وأعاد في سند، الذي لا نتائج استرجاع منشورة له، إنتاج نتائجه نفسها في تشغيل ثانٍ. لم تتغير المحرّكات المستخدمة: النماذج تقدّم ترتيبًا أو سمات أو تنبؤات، ولا تُصدر أحكامًا.</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"en\">current descriptor</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"ar\">الواصف الحالي</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"en\">BASIRA, false alerts on {{hf_basira_intact}} intact rings with DINOv2-small in place of the hand-built descriptor; both detect {{hf_basira_detected}} of {{hf_basira_defects}} defects. This test rests on one bank of {{hf_basira_m}} calibration parts. Over {{hf_basira_draws}} random banks per size, the mean false-alert rates are roughly equal, as split-conformal calibration predicts for any descriptor, so that is no evidence about DINOv2 itself.</span>",
+   "fold": true
+  },
+  {
+   "text": "<span data-l=\"ar\">بصيرة: إنذارات كاذبة على {{hf_basira_intact}} حلقة سليمة مع DINOv2-small بدل الواصف المصمَّم يدويًا، وكلاهما يكشف {{hf_basira_detected}} من أصل {{hf_basira_defects}} عيبًا. يعتمد هذا الاختبار على مجموعة معايرة واحدة من {{hf_basira_m}} قطعة، أما عبر {{hf_basira_draws}} مجموعة عشوائية لكل حجم فيتقارب متوسط نسبة الإنذار الكاذب لدى الاثنين، وهذا ما تتوقعه قاعدة المعايرة المستخدمة (split conformal) لأي واصف، فلا يُعدّ دليلًا على DINOv2 نفسه.</span>",
+   "fold": true
+  },
+  {
+   "text": "<span data-l=\"en\">current forecaster</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"ar\">المتنبئ الحالي</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"en\">RASID, load forecast error in kW with Chronos-Bolt-tiny in place of the ridge forecaster. Per day the error changes by {{hf_rasid_mae_gap}} kW (95% interval {{hf_rasid_mae_gap_lo}} to {{hf_rasid_mae_gap_hi}}), {{hf_rasid_mae_gap_phrase_en}}; the pinball-loss and CRPS differences are not resolved, and its 80% ranges cover the load in fewer hours ({{hf_rasid_cov}} against {{hf_rasid_cov_ridge}}), a resolved difference. Under the same risk-neutral planner, the daily cost changes by {{hf_rasid_value}} (95% interval {{hf_rasid_lo}} to {{hf_rasid_hi}}), {{hf_rasid_phrase_en}} over {{hf_rasid_days}} days. The risk-weighted plan built on these quantiles by the fixed scenario rule costs {{hf_rasid_weighted}} a day more than the ridge one (95% interval {{hf_rasid_weighted_lo}} to {{hf_rasid_weighted_hi}}), a resolved difference that reflects that rule, not the forecaster alone.</span>",
+   "fold": true
+  },
+  {
+   "text": "<span data-l=\"ar\">راصد: خطأ تنبؤ الحمل (kW) مع Chronos-Bolt-tiny بدل المتنبئ الحالي. يتغير الخطأ اليومي بمقدار <bdi dir=\"ltr\">{{hf_rasid_mae_gap}}</bdi> kW (فترة ثقة <bdi dir=\"ltr\">95%</bdi>: من <bdi dir=\"ltr\">{{hf_rasid_mae_gap_lo}}</bdi> إلى <bdi dir=\"ltr\">{{hf_rasid_mae_gap_hi}}</bdi>)، وهو فرق {{hf_rasid_mae_gap_phrase_ar}}، وفرقا خسارة pinball وCRPS غير مؤكدين، بينما تغطي نطاقات <bdi dir=\"ltr\">80%</bdi> لديه الحمل في ساعات أقل (<bdi dir=\"ltr\">{{hf_rasid_cov}}</bdi> مقابل <bdi dir=\"ltr\">{{hf_rasid_cov_ridge}}</bdi>)، وهو فرق مؤكد. وبالمخطِّط نفسه دون حذر من المخاطرة تتغير الكلفة اليومية بمقدار <bdi dir=\"ltr\">{{hf_rasid_value}}</bdi> (فترة ثقة <bdi dir=\"ltr\">95%</bdi>: من <bdi dir=\"ltr\">{{hf_rasid_lo}}</bdi> إلى <bdi dir=\"ltr\">{{hf_rasid_hi}}</bdi>)، وهو فرق {{hf_rasid_phrase_ar}} على مدى {{hf_rasid_days}} يومًا. أما الخطة الحذرة المبنية على نطاقات عدم اليقين هذه بقاعدة السيناريوهات الثابتة فأعلى كلفة من خطة المتنبئ الحالي بمقدار <bdi dir=\"ltr\">{{hf_rasid_weighted}}</bdi> يوميًا (فترة ثقة <bdi dir=\"ltr\">95%</bdi>: من <bdi dir=\"ltr\">{{hf_rasid_weighted_lo}}</bdi> إلى <bdi dir=\"ltr\">{{hf_rasid_weighted_hi}}</bdi>)، وهو فرق مؤكد يعكس تلك القاعدة لا المتنبئ وحده.</span>",
+   "fold": true
+  },
+  {
+   "text": "<span data-l=\"en\">current retriever</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"ar\">المسترجع الحالي</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"en\">SANAD, claim lines ranked first with the engine’s bilingual query. That query is exactly the labels the grammar accepts, so the lexical retriever is near its ceiling. With one label alone, E5 ranks the claim first more often (English {{hf_sanad_e5_r1_en}} against {{hf_sanad_lexical_r1_en}}, Arabic {{hf_sanad_e5_r1_ar}} against {{hf_sanad_lexical_r1_ar}}), but only across languages: an English label on Arabic datasheets {{hf_sanad_e5_r1_en_ar}} against {{hf_sanad_lexical_r1_en_ar}}, an Arabic label on English ones {{hf_sanad_e5_r1_ar_en}} against {{hf_sanad_lexical_r1_ar_en}}, a query the engine never makes. In the query’s own language E5 ranks it first less often ({{hf_sanad_e5_r1_en_en}} against {{hf_sanad_lexical_r1_en_en}} in English, {{hf_sanad_e5_r1_ar_ar}} against {{hf_sanad_lexical_r1_ar_ar}} in Arabic). No interval is reported for these rates.</span>",
+   "fold": true
+  },
+  {
+   "text": "<span data-l=\"ar\">سند: نسبة أسطر الادعاء التي تأتي أولًا مع الاستعلام ثنائي اللغة الذي يستخدمه المحرّك. هذا الاستعلام هو التسميات نفسها التي تقبلها القواعد، لذلك يقترب المسترجع المعجمي من سقفه. أما بتسمية لغة واحدة فيضع E5 سطر الادعاء أولًا بنسبة أعلى (بالإنجليزية <bdi dir=\"ltr\">{{hf_sanad_e5_r1_en}}</bdi> مقابل <bdi dir=\"ltr\">{{hf_sanad_lexical_r1_en}}</bdi>، وبالعربية <bdi dir=\"ltr\">{{hf_sanad_e5_r1_ar}}</bdi> مقابل <bdi dir=\"ltr\">{{hf_sanad_lexical_r1_ar}}</bdi>)، لكن عبر اللغتين فقط: تسمية إنجليزية على نشرات بيانات عربية <bdi dir=\"ltr\">{{hf_sanad_e5_r1_en_ar}}</bdi> مقابل <bdi dir=\"ltr\">{{hf_sanad_lexical_r1_en_ar}}</bdi>، وتسمية عربية على نشرات إنجليزية <bdi dir=\"ltr\">{{hf_sanad_e5_r1_ar_en}}</bdi> مقابل <bdi dir=\"ltr\">{{hf_sanad_lexical_r1_ar_en}}</bdi>، وهو استعلام لا يستخدمه المحرّك. وبلغة الاستعلام نفسها يضعه E5 أولًا بنسبة أقل (<bdi dir=\"ltr\">{{hf_sanad_e5_r1_en_en}}</bdi> مقابل <bdi dir=\"ltr\">{{hf_sanad_lexical_r1_en_en}}</bdi> بالإنجليزية، و<bdi dir=\"ltr\">{{hf_sanad_e5_r1_ar_ar}}</bdi> مقابل <bdi dir=\"ltr\">{{hf_sanad_lexical_r1_ar_ar}}</bdi> بالعربية). ولا تُذكر فترة ثقة لهذه النسب.</span>",
+   "fold": true
+  },
+  {
+   "text": "<span data-l=\"en\">Compare every measure, with its interval</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"ar\">قارن كل المقاييس مع فترات الثقة</span>",
+   "fold": false
+  }
+ ],
+ "visa": [
+  {
+   "text": "<span data-l=\"en\">Real images: BASIRA on VisA</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"ar\">صور حقيقية: بصيرة على VisA</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"en\">BASIRA’s engine, unchanged, on {{visa_classes}} real products from the public VisA dataset, each treated as one customer’s product line: {{visa_test_normals}} normal and {{visa_test_anomalies}} defective test images from the official split. The protocol was sealed in a commit before any test image was scored, and the whole run repeated identically in a second process.</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"ar\">محرّك بصيرة، دون أي تغيير، على {{visa_classes}} منتجًا حقيقيًا من مجموعة بيانات VisA العامة، وكل منتج يُعامل كخط إنتاج لعميل واحد: {{visa_test_normals}} صورة اختبار سليمة و{{visa_test_anomalies}} صورة معيبة من التقسيم الرسمي. خُتم البروتوكول في commit قبل تقييم أي صورة اختبار، وأُعيد التشغيل كاملًا في عملية ثانية بنتائج مطابقة.</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"en\">false alerts with the shipped descriptor at a {{visa_alpha}} target, {{visa_full_reference}} reference and {{visa_full_calibration}} calibration parts per line (95% interval {{visa_desc_fa_lo}} to {{visa_desc_fa_hi}}, which describes these {{visa_classes}} fitted thresholds only). Whether the promise holds is tested on the count itself: it is {{visa_exch_en}}.</span>",
+   "fold": true
+  },
+  {
+   "text": "<span data-l=\"ar\">إنذارات كاذبة مع الواصف المرفق عند هدف <bdi dir=\"ltr\">{{visa_alpha}}</bdi>، بـ{{visa_full_reference}} قطعة مرجعية و{{visa_full_calibration}} قطعة معايرة لكل خط (فترة ثقة <bdi dir=\"ltr\">95%</bdi>: من <bdi dir=\"ltr\">{{visa_desc_fa_lo}}</bdi> إلى <bdi dir=\"ltr\">{{visa_desc_fa_hi}}</bdi>، وهي تصف العتبات المعايَرة هذه فقط، وعددها {{visa_classes}}). أما صمود الوعد فيُختبر على العدد نفسه، وهو {{visa_exch_ar}}.</span>",
+   "fold": true
+  },
+  {
+   "text": "<span data-l=\"en\">DINOv2-small, native input</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"ar\">DINOv2-small، الدخل الأصلي</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"en\">shipped descriptor</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"ar\">الواصف المرفق</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"en\">of defective images caught at that setting (95% intervals {{visa_native_detect_lo}} to {{visa_native_detect_hi}}, and {{visa_desc_detect_lo}} to {{visa_desc_detect_hi}}): most defects pass at this false-alert level. On the same images, DINOv2-small catches more than the descriptor on the engine’s own greyscale input, and more again at its native colour input, both resolved differences; neither step’s false-alert difference is resolved. Native input is off the engine’s path: the shipped engine sees the greyscale image.</span>",
+   "fold": true
+  },
+  {
+   "text": "<span data-l=\"ar\">من الصور المعيبة اكتُشفت عند هذا الإعداد (فترتا ثقة <bdi dir=\"ltr\">95%</bdi>: من <bdi dir=\"ltr\">{{visa_native_detect_lo}}</bdi> إلى <bdi dir=\"ltr\">{{visa_native_detect_hi}}</bdi>، ومن <bdi dir=\"ltr\">{{visa_desc_detect_lo}}</bdi> إلى <bdi dir=\"ltr\">{{visa_desc_detect_hi}}</bdi>)، أي أن أغلب العيوب تمرّ عند هذا المستوى من الإنذارات الكاذبة. وعلى الصور نفسها يكتشف DINOv2-small عيوبًا أكثر من الواصف على دخل المحرّك الرمادي نفسه، وأكثر من ذلك على دخله الأصلي الملوّن، وكلا الفرقين مؤكد، بينما لا يتأكد فرق الإنذارات الكاذبة في أيّ من الخطوتين. الدخل الأصلي خارج مسار المحرّك، فالمحرّك المرفق يرى الصورة الرمادية.</span>",
+   "fold": true
+  },
+  {
+   "text": "<span data-l=\"en\">DINOv2-small, native input</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"ar\">DINOv2-small، الدخل الأصلي</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"en\">shipped descriptor</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"ar\">الواصف المرفق</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"en\">mean AUROC over the {{visa_classes}} lines, the chance that a defective image scores above a normal one, which depends on no threshold (95% intervals {{visa_auroc_native_lo}} to {{visa_auroc_native_hi}}, and {{visa_auroc_desc_lo}} to {{visa_auroc_desc_hi}}).</span>",
+   "fold": true
+  },
+  {
+   "text": "<span data-l=\"ar\">متوسط AUROC عبر {{visa_classes}} خطًا، وهو احتمال أن تحصل صورة معيبة على درجة أعلى من صورة سليمة، ولا يعتمد على أي عتبة (فترتا ثقة <bdi dir=\"ltr\">95%</bdi>: من <bdi dir=\"ltr\">{{visa_auroc_native_lo}}</bdi> إلى <bdi dir=\"ltr\">{{visa_auroc_native_hi}}</bdi>، ومن <bdi dir=\"ltr\">{{visa_auroc_desc_lo}}</bdi> إلى <bdi dir=\"ltr\">{{visa_auroc_desc_hi}}</bdi>).</span>",
+   "fold": true
+  },
+  {
+   "text": "<span data-l=\"en\">Images: VisA (Zou et al., 2022), CC BY 4.0. Real public images, not MIZAN’s own data; no escape-rate or industrial certificate follows from them.</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"ar\">الصور: <bdi dir=\"ltr\">VisA (Zou et al., 2022)</bdi> برخصة <bdi dir=\"ltr\">CC BY 4.0</bdi>. صور عامة حقيقية وليست بيانات ميزان، ولا يترتب عليها أي اعتماد صناعي أو ضمان لنسبة العيوب المتسرّبة.</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"en\">See every line, rule and interval</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"ar\">اطّلع على كل خط وقاعدة وفترة ثقة</span>",
+   "fold": false
+  }
+ ],
+ "opsd": [
+  {
+   "text": "<span data-l=\"en\">Real load: RASID on two business sites</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"ar\">أحمال حقيقية: راصد في موقعين تجاريين</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"en\">RASID’s forecaster, planner and independent verifier, unchanged, on {{opsd_days}} real days at {{opsd_sites}} business sites from the public Open Power System Data household package in Konstanz: a warehouse ({{opsd_days_wh}} days) and a research-institute building ({{opsd_days_rb}} days). The load is reconstructed as grid import plus solar; the battery is hypothetical, sized to each site, and costs are in illustrative tariff units. The protocol was sealed before any site day was forecast, and the whole run repeated identically in a second process.</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"ar\">متنبئ راصد ومخطِّطه ومدققه المستقل، دون أي تغيير، على {{opsd_days}} يومًا حقيقيًا في موقعين تجاريين من حزمة بيانات Open Power System Data العامة في مدينة كونستانز: مستودع ({{opsd_days_wh}} يومًا) ومبنى معهد أبحاث ({{opsd_days_rb}} يومًا). الحمل مُعاد بناؤه بجمع السحب من الشبكة والطاقة الشمسية، والبطارية افتراضية بحجم مناسب لكل موقع، والكلفة بوحدات تعرفة توضيحية. خُتم البروتوكول قبل التنبؤ بأي يوم من أيام الموقعين، وأُعيد التشغيل كاملًا في عملية ثانية بنتائج مطابقة.</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"en\">shipped ridge forecaster</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"ar\">متنبئ ridge المرفق</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"en\">day-ahead load forecast error as a share of mean load, each site weighted equally. Chronos’s error differs from the ridge forecaster’s by {{opsd_err_gap}} points (95% interval {{opsd_err_gap_lo}} to {{opsd_err_gap_hi}}), {{opsd_err_phrase_en}}. Against a seasonal baseline that repeats last week’s load, the ridge forecaster’s difference is {{opsd_ridge_naive_en}}.</span>",
+   "fold": true
+  },
+  {
+   "text": "<span data-l=\"ar\">خطأ تنبؤ الحمل لليوم التالي كنسبة من متوسط الحمل، بوزن متساوٍ للموقعين. يختلف خطأ Chronos عن خطأ متنبئ ridge بمقدار <bdi dir=\"ltr\">{{opsd_err_gap}}</bdi> نقطة (فترة ثقة <bdi dir=\"ltr\">95%</bdi>: من <bdi dir=\"ltr\">{{opsd_err_gap_lo}}</bdi> إلى <bdi dir=\"ltr\">{{opsd_err_gap_hi}}</bdi>)، {{opsd_err_phrase_ar}}. أما فرق متنبئ ridge عن خط أساسي موسمي يكرر حمل الأسبوع الماضي فهو {{opsd_ridge_naive_ar}}.</span>",
+   "fold": true
+  },
+  {
+   "text": "<span data-l=\"en\">Chronos, without the risk weight</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"ar\">Chronos دون وزن المخاطرة</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"en\">shipped plan (ridge, risk-aware)</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"ar\">الخطة المرفقة (ridge مع وزن المخاطرة)</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"en\">of the battery’s achievable value captured, that is, of a hindsight plan’s improvement over no battery (95% intervals {{opsd_share_best_lo}} to {{opsd_share_best_hi}}, and {{opsd_share_cand_lo}} to {{opsd_share_cand_hi}}). Planning on the seasonal baseline captures {{opsd_share_naive}} ({{opsd_share_naive_lo}} to {{opsd_share_naive_hi}}). The shipped plan {{opsd_cand_naive_en}} the seasonal-baseline plan: {{opsd_cand_naive}} of the daily cost without a battery (95% interval {{opsd_cand_naive_lo}} to {{opsd_cand_naive_hi}}).</span>",
+   "fold": true
+  },
+  {
+   "text": "<span data-l=\"ar\">من القيمة الممكنة للبطارية، أي من التحسّن الذي تحققه خطة بأثر رجعي مقارنةً بعدم وجود بطارية (فترتا ثقة <bdi dir=\"ltr\">95%</bdi>: من <bdi dir=\"ltr\">{{opsd_share_best_lo}}</bdi> إلى <bdi dir=\"ltr\">{{opsd_share_best_hi}}</bdi>، ومن <bdi dir=\"ltr\">{{opsd_share_cand_lo}}</bdi> إلى <bdi dir=\"ltr\">{{opsd_share_cand_hi}}</bdi>). أما التخطيط على الخط الأساسي الموسمي فيحقق <bdi dir=\"ltr\">{{opsd_share_naive}}</bdi> (من <bdi dir=\"ltr\">{{opsd_share_naive_lo}}</bdi> إلى <bdi dir=\"ltr\">{{opsd_share_naive_hi}}</bdi>). والخطة المرفقة {{opsd_cand_naive_ar}} خطة الخط الأساسي الموسمي: <bdi dir=\"ltr\">{{opsd_cand_naive}}</bdi> من الكلفة اليومية دون بطارية (فترة ثقة <bdi dir=\"ltr\">95%</bdi>: من <bdi dir=\"ltr\">{{opsd_cand_naive_lo}}</bdi> إلى <bdi dir=\"ltr\">{{opsd_cand_naive_hi}}</bdi>).</span>",
+   "fold": true
+  },
+  {
+   "text": "<span data-l=\"en\">of {{opsd_plans}} plans accepted by the independent verifier, counting every policy on every planned day.</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"ar\">خطة من أصل {{opsd_plans}} قبلها المدقق المستقل، باحتساب كل سياسة في كل يوم مخطَّط.</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"en\">Data: Open Power System Data, Household Data package (2020-04-15), primary data from the CoSSMic project, CC BY 4.0. Real public measurements, not MIZAN’s own; no currency follows from these costs.</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"ar\">البيانات: <bdi dir=\"ltr\">Open Power System Data, Household Data (2020-04-15)</bdi>، والبيانات الأولية من مشروع CoSSMic، برخصة <bdi dir=\"ltr\">CC BY 4.0</bdi>. قياسات عامة حقيقية وليست بيانات ميزان، ولا تُستخلص من هذه الكلفة أي قيمة نقدية.</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"en\">See every site, policy and interval</span>",
+   "fold": false
+  },
+  {
+   "text": "<span data-l=\"ar\">اطّلع على كل موقع وسياسة وفترة ثقة</span>",
+   "fold": false
+  }
+ ]
+}
