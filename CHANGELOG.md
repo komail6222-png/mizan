@@ -2,6 +2,22 @@
 
 All notable changes to MIZAN. Detailed notes and evidence for each release are in `docs/`. Releases up to 3.0.0 are dated 21 November 2026; 3.1.0 is dated 25 November 2026; 3.2.0 is dated 27 November 2026.
 
+## [Unreleased]
+
+The site only: the engines, the store, the verification code, the signed exhibit and its key are unchanged.
+
+### Added
+- The introduction draws the real-data results: three bar charts with their 95% intervals, filled by `scripts/build_site.py` from `reports/visa/basira.json` and `reports/opsd/rasid.json`, each with "What worked" and "What fell short". The build stops if a record no longer supports where a finding is filed.
+- A proof strip of five figures with their sources, a direct answer to each of the three questions, and a card on how each real-data run was sealed, gated, logged and repeated.
+- `scripts/build_hf_space.py` and `site/hf-space.md`: the Hugging Face Space is built from the same site. Folder links name their `index.html`, which static Spaces need, and the card's figures are read from `reports/`.
+- Tests for the charts, the page's order, sources, folded readings and claims, and the Space builder (308 tests in total). The browser check opens every folded reading before the contrast and overflow checks: 0 failures in 10,974 text-element checks (`reports/browser-checks.json`).
+
+### Changed
+- The introduction is reordered (idea, real data, how it works, systems, agents, evidence, limits). The long readings keep their text but fold. The hero, the descriptions and the link preview (`site/og.png`) say that two of the three systems are tested on real public data.
+
+### Fixed
+- On the introduction: touching step labels, an evidence row out of line with its column, and a clipped last hour on the RASID chart.
+
 ## [3.2.0] - 2026-11-27
 
 Real data under sealed protocols: BASIRA on the public VisA images, and RASID on the real load of two business sites from the Open Power System Data household package. Details: [`docs/RELEASE_3.2.md`](docs/RELEASE_3.2.md).

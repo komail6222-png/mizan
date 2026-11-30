@@ -189,6 +189,7 @@ diff <(python -m json.tool reports/visa/basira.json) <(python -m json.tool /tmp/
 - **Every run that scores VisA images is appended to `reports/visa/runs.json`, a check run included**, so the log shows each time test images were scored. A run writes a "started" entry before it scores the first image and a "finished" entry once its record is written, so a crashed or killed run still leaves its start. `--dry-run` scores train normals only, for timing and memory, and writes no evidence. `--child` is internal: only `--repeat` starts it, for its second process.
 - **The published command** is the same with `--out reports/visa`. That directory is written only with `--repeat`. A changed protocol is a new, separately labelled analysis, not a rerun.
 - **After a new evidence run,** rebuild the pages with `python scripts/build_visa_report.py`, `python scripts/build_report.py` and `python scripts/build_site.py`.
+- **The Hugging Face Space:** `python scripts/build_hf_space.py --out var/hf-space` builds it from the same site, with explicit `index.html` links and a card filled from `reports/`. It only writes files; uploading them is an operator step.
 
 Resources, measured on the recording machine (Intel Core i7-13645HX, WSL2 with 7 GiB of memory, CPU only):
 
