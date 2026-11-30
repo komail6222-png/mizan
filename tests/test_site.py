@@ -602,6 +602,21 @@ class LandingLayoutTests(unittest.TestCase):
         self.assertIn("generated", spans(tile, "en"))
         self.assertIn("مولّدة", spans(tile, "ar"))
 
+    def test_only_two_systems_are_said_to_be_tested_on_real_data(self):
+        chip = re.search(r'<li class="new">(.*?)</li>', self.page, re.S).group(1)
+        self.assertIn("Two systems", spans(chip, "en"))
+        self.assertIn("نظامان", spans(chip, "ar"))
+        for name in ('name="description"', 'property="og:description"'):
+            content = re.search(rf'<meta {name} content="([^"]*)"', self.page).group(1)
+            self.assertRegex(content, r"\b[Tt]wo systems", name)
+
+    def test_the_opsd_tile_does_not_call_reconstructed_load_measured(self):
+        tile = next(x for x in re.findall(r'<a class="tile".*?</a>', section(self.page, "proof"), re.S) if 'href="report/opsd/"' in x)
+        for lang, load, how in (("en", "load", "grid import plus solar"), ("ar", "الأحمال", "السحب من الشبكة والطاقة الشمسية")):
+            text = spans(tile, lang)
+            self.assertIn("OPSD", text)
+            self.assertTrue(load not in text or how in text, text)
+
     def test_takeaway_labels_stop_the_build_when_the_record_turns(self):
         visa, opsd = VISA, OPSD
         build_site.takeaway_checks(visa, opsd)

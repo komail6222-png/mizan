@@ -2,9 +2,9 @@
 <html lang="en" data-lang="en" dir="ltr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>MIZAN | Decisions you can check</title>
-<meta name="description" content="MIZAN signs every AI decision, explains it only from its own evidence, and lets anyone verify it in the browser. Open source, tested on real public images (VisA) and real building load (OPSD).">
+<meta name="description" content="MIZAN signs every AI decision, explains it only from its own evidence, and lets anyone verify it in the browser. Open source. Two systems are tested on real public data: VisA images and OPSD site measurements.">
 <meta property="og:title" content="MIZAN: decisions you can check">
-<meta property="og:description" content="Signed, explainable, verifiable AI decisions, tested on real public data. AI agents can use it; they cannot approve anything themselves.">
+<meta property="og:description" content="Signed, explainable, verifiable AI decisions. Two systems are tested on real public data. AI agents can use it; they cannot approve anything themselves.">
 <meta property="og:image" content="https://komail6222-png.github.io/mizan/og.png">
 <meta property="og:url" content="https://komail6222-png.github.io/mizan/">
 <meta name="twitter:card" content="summary_large_image">
@@ -384,7 +384,7 @@ footer nav a:hover{border-color:var(--brass)}
 <main>
 <section class="hero" id="top"><div class="wrap">
  <div>
-  <ul class="chips"><li><span data-l="en">Open source</span><span data-l="ar">مفتوح المصدر</span></li><li><span data-l="en">Release {{release}}</span><span data-l="ar">الإصدار {{release}}</span></li><li class="new"><span data-l="en">Tested on real public data</span><span data-l="ar">مُختبَر على بيانات عامة حقيقية</span></li></ul>
+  <ul class="chips"><li><span data-l="en">Open source</span><span data-l="ar">مفتوح المصدر</span></li><li><span data-l="en">Release {{release}}</span><span data-l="ar">الإصدار {{release}}</span></li><li class="new"><span data-l="en">Two systems tested on real public data</span><span data-l="ar">نظامان مُختبَران على بيانات عامة حقيقية</span></li></ul>
   <h1><span data-l="en">Decisions you can check.</span><span data-l="ar">قرارات يمكنك التحقق منها.</span></h1>
   <p class="lead"><span data-l="en">MIZAN runs three AI decision systems, for tender review, visual inspection and battery planning, under one rule: every answer is signed, explained only from its own evidence, and open to anyone’s check. This page is checking {{receipts}} of them right now.</span><span data-l="ar">يشغّل ميزان ثلاثة أنظمة قرار ذكية، لمراجعة المناقصات والفحص البصري وتخطيط البطاريات، تحت قاعدة واحدة: كل إجابة موقّعة، وتُشرح من دليلها فقط، ويستطيع أي شخص أن يتحقق منها. وهذه الصفحة تتحقق الآن من {{receipts}} منها.</span></p>
   <div class="actions"><a class="btn solid" href="exhibit/"><span data-l="en">Open the live exhibit</span><span data-l="ar">افتح العرض الحي</span></a><a class="btn line" href="https://github.com/komail6222-png/mizan"><span data-l="en">Read the code</span><span data-l="ar">اطّلع على الكود</span></a></div>
@@ -408,7 +408,7 @@ footer nav a:hover{border-color:var(--brass)}
 </div></section>
 
 <section class="proof" id="proof" aria-label="Headline figures"><div class="wrap">
- <a class="tile" href="report/opsd/"><b class="num">{{opsd_days}}</b><span data-l="en">real days of load at two business sites; {{opsd_verified}} of {{opsd_plans}} plans verified</span><span data-l="ar">يومًا حقيقيًا من الأحمال في موقعين تجاريين، وتحقق المدقق من {{opsd_verified}} من أصل {{opsd_plans}} خطة</span><em><span data-l="en">Source</span><span data-l="ar">المصدر</span></em></a>
+ <a class="tile" href="report/opsd/"><b class="num">{{opsd_days}}</b><span data-l="en">real days at two business sites (OPSD); {{opsd_verified}} of {{opsd_plans}} plans verified</span><span data-l="ar">يومًا حقيقيًا في موقعين تجاريين (OPSD)، وتحقق المدقق من {{opsd_verified}} من أصل {{opsd_plans}} خطة</span><em><span data-l="en">Source</span><span data-l="ar">المصدر</span></em></a>
  <a class="tile" href="report/visa/"><b class="num">{{real_images}}</b><span data-l="en">real product images across {{visa_classes}} product lines (VisA)</span><span data-l="ar">صورة منتجات حقيقية في {{visa_classes}} خط إنتاج (VisA)</span><em><span data-l="en">Source</span><span data-l="ar">المصدر</span></em></a>
  <a class="tile" href="https://github.com/komail6222-png/mizan/blob/main/reports/evaluation/sanad.json"><b class="num">{{sanad_false}}</b><span data-l="en">false approvals in {{sanad_cases}} generated tender test cases</span><span data-l="ar">موافقة خاطئة في {{sanad_cases}} حالة اختبار مولّدة للمناقصات</span><em><span data-l="en">Source</span><span data-l="ar">المصدر</span></em></a>
  <a class="tile" href="https://github.com/komail6222-png/mizan/blob/main/reports/safety/safety.json"><b class="num">{{sim_steps}}</b><span data-l="en">simulation steps with crashes and zombie workers: {{sim_viol}} safety violations</span><span data-l="ar">خطوة محاكاة مع أعطال وعمّال «زومبي»: {{sim_viol}} مخالفات أمان</span><em><span data-l="en">Source</span><span data-l="ar">المصدر</span></em></a>
